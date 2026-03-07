@@ -26,7 +26,8 @@ function Navbar() {
     <>
       <nav style={styles.nav}>
         <div style={styles.logo} onClick={() => navigate("/")}>
-          Startegix
+          <img src="/logo.jpeg" alt="Startegix Consulting Firm" style={styles.logoImage} />
+          <span style={styles.logoText}>Startegix Consulting Firm</span>
         </div>
 
         <ul style={styles.menu}>
@@ -102,9 +103,21 @@ const styles = {
     zIndex: 1000,
   },
   logo: {
-    fontSize: "26px",
-    fontWeight: "bold",
     cursor: "pointer",
+    display: "flex",
+    alignItems: "center",
+  },
+  logoImage: {
+    height: "52px",
+    width: "auto",
+    display: "block",
+  },
+  logoText: {
+    marginLeft: "10px",
+    fontSize: "18px",
+    fontWeight: "700",
+    color: "#fff",
+    whiteSpace: "nowrap",
   },
   menu: {
     listStyle: "none",

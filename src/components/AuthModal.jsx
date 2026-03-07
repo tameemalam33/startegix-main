@@ -5,7 +5,7 @@ import { supabase } from "../lib/supabase";
 function AuthModal({ isOpen, onClose, defaultMode = "login" }) {
   const [isSignup, setIsSignup] = useState(defaultMode === "signup");
   const [name, setName] = useState("");
-  const [role, setRole] = useState("student");
+  const [accountType, setAccountType] = useState("student");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const navigate = useNavigate();
@@ -16,6 +16,33 @@ function AuthModal({ isOpen, onClose, defaultMode = "login" }) {
 
   if (!isOpen) return null;
 
+  const getSafeRole = (value) => (value === "admin" ? "admin" : "viewer");
+
+  const describeProfileError = (error) => {
+    if (!error) return "Failed to save profile.";
+    if (error.code === "42501") {
+      return "Profile save blocked by Supabase RLS policy (permission denied).";
+    }
+    if (error.code === "23514" || error.code === "22P02") {
+      return "Profile save failed due to invalid role value in database constraints.";
+    }
+    return error.message || "Failed to save profile.";
+  };
+
+  const upsertProfile = async (user, fallback = {}) => {
+    if (!user) return { error: new Error("User not found") };
+
+    const metadata = user.user_metadata || {};
+    const profilePayload = {
+      id: user.id,
+      email: user.email || fallback.email || "",
+      name: fallback.name || metadata.name || user.email || "User",
+      role: getSafeRole(fallback.role || metadata.role),
+    };
+
+    return supabase.from("profiles").upsert(profilePayload, { onConflict: "id" });
+  };
+
   const handleAuth = async () => {
     try {
       if (!email || !password || (isSignup && !name)) {
@@ -24,9 +51,16 @@ function AuthModal({ isOpen, onClose, defaultMode = "login" }) {
       }
 
       if (isSignup) {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password,
+          options: {
+            data: {
+              name,
+              role: "viewer",
+              account_type: accountType,
+            },
+          },
         });
 
         if (error) {
@@ -34,30 +68,26 @@ function AuthModal({ isOpen, onClose, defaultMode = "login" }) {
           return;
         }
 
-        const userResponse = await supabase.auth.getUser();
-        const user = userResponse?.data?.user;
+        const user = data?.user ?? null;
+        const hasSession = Boolean(data?.session);
 
-        if (!user) {
+        // If email confirmation is enabled, there is usually no active session yet.
+        // In that state, table writes protected by auth policies can fail.
+        if (!user || !hasSession) {
           alert("Signup successful! Please verify your email, then log in.");
           onClose();
           return;
         }
 
-        const { error: profileError } = await supabase
-          .from("profiles")
-          .upsert(
-            {
-              id: user.id,
-              name,
-              role,
-              email,
-            },
-            { onConflict: "id" }
-          );
+        const { error: profileError } = await upsertProfile(user, {
+          name,
+          role: "viewer",
+          email,
+        });
 
         if (profileError) {
           console.error(profileError);
-          alert(profileError.message);
+          alert(describeProfileError(profileError));
           return;
         }
 
@@ -103,21 +133,15 @@ function AuthModal({ isOpen, onClose, defaultMode = "login" }) {
         }
 
         if (!profile) {
-          // Create a viewer profile if missing
-          const { error: upsertError } = await supabase.from("profiles").upsert(
-            {
-              id: user.id,
-              email,
-              name: user.email,
-              role: "viewer",
-            },
-            { onConflict: "id" }
-          );
+          const { error: upsertError } = await upsertProfile(user, { email });
           if (upsertError) {
             console.error("[AuthModal] Profile upsert error", upsertError);
+            alert(describeProfileError(upsertError));
+            return;
           }
+          resolvedRole = getSafeRole(user.user_metadata?.role);
         } else if (profile.role) {
-          resolvedRole = profile.role;
+          resolvedRole = getSafeRole(profile.role);
         }
 
         // Navigate based on role
@@ -150,8 +174,8 @@ function AuthModal({ isOpen, onClose, defaultMode = "login" }) {
               style={styles.input}
             />
             <select
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
+              value={accountType}
+              onChange={(e) => setAccountType(e.target.value)}
               style={styles.input}
             >
               <option value="student">Student</option>
