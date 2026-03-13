@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Mail, MapPin, Phone } from "lucide-react";
+import SectionReveal from "../components/SectionReveal";
 import { supabase } from "../lib/supabase";
 
 function Contact() {
@@ -9,8 +11,8 @@ function Contact() {
   const [success, setSuccess] = useState("");
   const [error, setError] = useState("");
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
     setSuccess("");
     setError("");
 
@@ -30,11 +32,11 @@ function Contact() {
         return;
       }
 
-      setSuccess("Thank you! Your message has been sent.");
+      setSuccess("Thank you. Your message has been sent.");
       setName("");
       setEmail("");
       setMessage("");
-    } catch (_err) {
+    } catch {
       setError("Failed to send message. Please try again.");
     } finally {
       setSubmitting(false);
@@ -42,79 +44,89 @@ function Contact() {
   };
 
   return (
-    <div style={styles.container}>
-      <h1>Contact Us</h1>
-      <p>
-        We'd love to hear from you. Reach out to us for business inquiries,
-        collaborations, or support.
-      </p>
+    <div className="pb-20 pt-6">
+      <section className="site-container py-8">
+        <SectionReveal>
+          <p className="section-chip">Contact</p>
+          <h1 className="section-title max-w-4xl">Speak with our team about strategy, operations, or transformation support.</h1>
+          <p className="section-copy">
+            Tell us what your business is working through and we will follow up
+            with the right next step.
+          </p>
+        </SectionReveal>
+      </section>
 
-      <form style={styles.form} onSubmit={handleSubmit}>
-        <input
-          type="text"
-          placeholder="Your Name"
-          style={styles.input}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <input
-          type="email"
-          placeholder="Your Email"
-          style={styles.input}
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <textarea
-          placeholder="Your Message"
-          style={styles.textarea}
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-        />
-        <button style={styles.button} type="submit" disabled={submitting}>
-          {submitting ? "Sending..." : "Send Message"}
-        </button>
-        {success && (
-          <p style={{ color: "#2ecc71", marginTop: "8px" }}>{success}</p>
-        )}
-        {error && (
-          <p style={{ color: "#e74c3c", marginTop: "8px" }}>{error}</p>
-        )}
-      </form>
+      <section className="site-container section-wrap pt-4">
+        <div className="grid gap-6 lg:grid-cols-2">
+          <SectionReveal className="panel-card rounded-[2rem] p-5">
+            <div>
+              <img
+                src="/illustrations/contact-consulting.svg"
+                alt="Corporate consulting support illustration"
+                loading="lazy"
+                className="w-full rounded-3xl border border-slate-200 bg-gradient-to-br from-brand-50 to-teal-50 p-3"
+              />
+            </div>
+            <div className="mt-6 grid gap-3">
+              <div className="rounded-2xl bg-slate-50 p-4">
+                <p className="flex items-start gap-2 text-sm font-semibold text-slate-700">
+                  <Mail size={18} className="mt-0.5 text-brand-700" />
+                  info@startegix.com
+                </p>
+              </div>
+              <div className="rounded-2xl bg-slate-50 p-4">
+                <p className="flex items-start gap-2 text-sm font-semibold text-slate-700">
+                  <Phone size={18} className="mt-0.5 text-brand-700" />
+                  +91 0000000000
+                </p>
+              </div>
+              <div className="rounded-2xl bg-slate-50 p-4">
+                <p className="flex items-start gap-2 text-sm font-semibold text-slate-700">
+                  <MapPin size={18} className="mt-0.5 text-brand-700" />
+                  Supporting clients across business, technology, and leadership functions
+                </p>
+              </div>
+            </div>
+          </SectionReveal>
+
+          <SectionReveal className="panel-card rounded-[2rem] p-8" delay={0.08}>
+            <h2 className="text-3xl font-extrabold tracking-tight text-slate-900">Send a message</h2>
+            <p className="mt-3 text-base leading-7 text-slate-600">
+              Share a short brief and our team will respond as soon as possible.
+            </p>
+
+            <form className="mt-6 grid gap-3" onSubmit={handleSubmit}>
+              <input
+                type="text"
+                placeholder="Your Name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                className="input-surface"
+              />
+              <input
+                type="email"
+                placeholder="Your Email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                className="input-surface"
+              />
+              <textarea
+                placeholder="Your Message"
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
+                className="input-surface min-h-36 resize-y"
+              />
+              <button className="gradient-button w-full" type="submit" disabled={submitting}>
+                {submitting ? "Sending..." : "Send message"}
+              </button>
+              {success && <p className="text-sm font-semibold text-emerald-700">{success}</p>}
+              {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
+            </form>
+          </SectionReveal>
+        </div>
+      </section>
     </div>
   );
 }
-
-const styles = {
-  container: {
-    padding: "60px 80px",
-    textAlign: "center",
-    minHeight: "80vh",
-    background: "#f8f9fb",
-  },
-  form: {
-    marginTop: "40px",
-    display: "flex",
-    flexDirection: "column",
-    gap: "15px",
-    alignItems: "center",
-  },
-  input: {
-    padding: "10px",
-    width: "300px",
-  },
-  textarea: {
-    padding: "10px",
-    width: "300px",
-    height: "100px",
-  },
-  button: {
-    padding: "10px 20px",
-    background: "linear-gradient(90deg, #2ecc71, #3498db)",
-    color: "#fff",
-    border: "none",
-    borderRadius: "6px",
-    cursor: "pointer",
-  },
-};
 
 export default Contact;

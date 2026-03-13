@@ -1,12 +1,57 @@
-:root {
-  --primary-gradient: linear-gradient(90deg, #2ecc71, #3498db);
-  --primary-blue: #3498db;
-  --primary-green: #2ecc71;
-  --light-bg: #f8f9fa;
+@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply min-h-screen bg-[#f2f3f5] font-sans text-slate-900 antialiased;
+  }
+
+  a {
+    @apply no-underline;
+  }
 }
 
-body {
-  margin: 0;
-  font-family: Arial, Helvetica, sans-serif;
-  background-color: #ffffff;
+@layer components {
+  .site-container {
+    @apply mx-auto w-full max-w-[1180px] px-4 sm:px-6 lg:px-8;
+  }
+
+  .section-wrap {
+    @apply py-14 md:py-16;
+  }
+
+  .section-chip {
+    @apply inline-flex items-center gap-1 text-[13px] font-medium uppercase tracking-[0.08em] text-brand-500;
+  }
+
+  .section-title {
+    @apply mt-2 text-4xl font-semibold leading-tight tracking-tight text-slate-900 md:text-5xl;
+  }
+
+  .section-copy {
+    @apply mt-4 max-w-3xl text-base leading-8 text-slate-600;
+  }
+
+  .gradient-button {
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-brand-gradient px-6 py-3 text-sm font-semibold text-white shadow-card transition duration-200 hover:brightness-105;
+  }
+
+  .ghost-button {
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-6 py-3 text-sm font-semibold text-slate-700 shadow-sm transition-colors duration-200 hover:border-brand-200 hover:text-brand-700;
+  }
+
+  .panel-card {
+    @apply rounded-md border border-slate-200 bg-white shadow-card;
+  }
+
+  .input-surface {
+    @apply w-full rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-300 focus:outline-none focus:ring-2 focus:ring-brand-100;
+  }
 }

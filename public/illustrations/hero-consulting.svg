@@ -1,0 +1,30 @@
+<svg width="720" height="560" viewBox="0 0 720 560" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="720" height="560" rx="36" fill="#F5F9FF"/>
+  <rect x="66" y="76" width="588" height="408" rx="28" fill="white"/>
+  <rect x="106" y="116" width="192" height="232" rx="22" fill="#E8F1FF"/>
+  <rect x="124" y="140" width="156" height="18" rx="9" fill="#A5C5F8"/>
+  <rect x="124" y="174" width="126" height="12" rx="6" fill="#C3D8FA"/>
+  <rect x="124" y="198" width="144" height="12" rx="6" fill="#C3D8FA"/>
+  <rect x="124" y="232" width="132" height="84" rx="16" fill="white"/>
+  <path d="M152 286L184 258L212 280L250 238" stroke="#2D6CDF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="152" cy="286" r="10" fill="#2D6CDF"/>
+  <circle cx="184" cy="258" r="10" fill="#2D6CDF"/>
+  <circle cx="212" cy="280" r="10" fill="#2D6CDF"/>
+  <circle cx="250" cy="238" r="10" fill="#2D6CDF"/>
+  <rect x="330" y="116" width="284" height="124" rx="24" fill="#0E1F3D"/>
+  <rect x="360" y="146" width="148" height="18" rx="9" fill="#F6F8FC" fill-opacity="0.9"/>
+  <rect x="360" y="178" width="216" height="12" rx="6" fill="#7CA1E6"/>
+  <rect x="360" y="202" width="178" height="12" rx="6" fill="#7CA1E6"/>
+  <circle cx="562" cy="178" r="34" fill="#2EC5A7"/>
+  <path d="M548 178L558 188L577 168" stroke="white" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="330" y="264" width="284" height="180" rx="24" fill="#F7FAFF"/>
+  <rect x="360" y="296" width="112" height="12" rx="6" fill="#9AB9F1"/>
+  <rect x="360" y="326" width="222" height="10" rx="5" fill="#CFDCF5"/>
+  <rect x="360" y="348" width="196" height="10" rx="5" fill="#CFDCF5"/>
+  <rect x="360" y="384" width="86" height="26" rx="13" fill="#2EC5A7"/>
+  <rect x="462" y="384" width="86" height="26" rx="13" fill="#D9E5FB"/>
+  <circle cx="146" cy="420" r="48" fill="#E6F7F3"/>
+  <path d="M132 423L143 434L162 407" stroke="#2EC5A7" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="612" cy="100" r="18" fill="#DCE8FC"/>
+  <circle cx="96" cy="444" r="12" fill="#DCE8FC"/>
+</svg>

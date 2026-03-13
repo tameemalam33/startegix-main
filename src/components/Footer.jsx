@@ -1,134 +1,80 @@
-import React, { useState } from 'react';
+import { Mail, MapPin, Phone } from "lucide-react";
+import { footerLinks, serviceLinks, socialLinks } from "../data/marketingContent";
 
 function Footer() {
-  const [email, setEmail] = useState("");
-  const [message, setMessage] = useState("");
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    console.log("Message Sent:", { email, message });
-    alert("Thanks for reaching out! We'll get back to you soon.");
-    setEmail("");
-    setMessage("");
-  };
-
   return (
-    <footer style={styles.wrapper}>
-      <div style={styles.container}>
-        {/* Brand Section */}
-        <div style={styles.section}>
-          <h3 style={styles.title}>Startegix Consulting</h3>
-          <p>Delivering business excellence through <br/> strategic innovation.</p>
-        </div>
+    <footer className="mt-0 text-white">
+      <div className="bg-brand-gradient py-16">
+        <div className="site-container grid gap-10 md:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <h4 className="text-3xl font-semibold">About</h4>
+            <p className="mt-4 text-base leading-8 text-white/90">
+              A well-known consulting firm in ERP consulting having experience in
+              working both the user side and consultant side.
+            </p>
+            <div className="mt-6 flex gap-2">
+              {socialLinks.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <a
+                    key={item.label}
+                    href={item.href}
+                    aria-label={item.label}
+                    title={item.label}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="grid h-10 w-10 place-items-center rounded-full bg-accent-500 text-white transition hover:bg-accent-600"
+                  >
+                    <Icon size={16} />
+                  </a>
+                );
+              })}
+            </div>
+          </div>
 
-        {/* Contact Info */}
-        <div style={styles.section}>
-          <h4 style={styles.subTitle}>Contact</h4>
-          <p>Email: info@startegix.com</p>
-          <p>Phone: +91 0000000000</p>
-        </div>
+          <div>
+            <h4 className="text-3xl font-semibold">Explore</h4>
+            <div className="mt-4 grid gap-3">
+              {footerLinks.map((link) => (
+                <a key={link.label} href={link.href} className="text-base text-white/90 hover:text-white">
+                  {link.label}
+                </a>
+              ))}
+            </div>
+          </div>
 
-        {/* Direct Message Box */}
-        <div style={styles.section}>
-          <h4 style={styles.subTitle}>Send us a Message</h4>
-          <form onSubmit={handleSubmit} style={styles.form}>
-            <input 
-              type="email" 
-              placeholder="Your Email" 
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              style={styles.input} 
-              required 
-            />
-            <textarea 
-              placeholder="How can we help?" 
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              style={styles.textarea} 
-              required
-            />
-            <button type="submit" style={styles.button}>Send Message</button>
-          </form>
+          <div>
+            <h4 className="text-3xl font-semibold">Portfolio</h4>
+            <div className="mt-4 grid gap-3">
+              {serviceLinks.map((service) => (
+                <a key={service.label} href={service.href} className="text-base text-white/90 hover:text-white">
+                  {service.label}
+                </a>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <h4 className="text-3xl font-semibold">Address</h4>
+            <p className="mt-4 text-base leading-8 text-white/90">
+              480, Road No.86, Jubilee Hills, 500033
+            </p>
+            <div className="mt-5 grid gap-3 text-base text-white/90">
+              <p className="inline-flex items-center gap-2"><Mail size={16} /> Contact@startegixconsulting.com</p>
+              <p className="inline-flex items-center gap-2"><Phone size={16} /> +91 846 600 6946</p>
+              <p className="inline-flex items-center gap-2"><MapPin size={16} /> Hyderabad, India</p>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div style={styles.bottom}>
-        <hr style={styles.divider} />
-        © {new Date().getFullYear()} Startegix Consulting. All rights reserved.
+      <div className="bg-gradient-to-r from-brand-700 via-brand-600 to-accent-500 py-6 text-center">
+        <p className="text-base text-white/95">
+          &copy; Copyright {new Date().getFullYear()} by Startegix Consulting Firm
+        </p>
       </div>
     </footer>
   );
 }
-
-const styles = {
-  wrapper: {
-    background: "linear-gradient(90deg, #2ecc71, #3498db)",
-    color: "#fff",
-    padding: "60px 20px",
-    fontFamily: "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
-  },
-  container: {
-    maxWidth: "1200px",
-    margin: "0 auto",
-    display: "flex",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    gap: "40px",
-  },
-  section: {
-    flex: "1 1 250px",
-  },
-  title: {
-    fontSize: "1.5rem",
-    marginBottom: "15px",
-  },
-  subTitle: {
-    fontSize: "1.2rem",
-    marginBottom: "15px",
-    borderBottom: "2px solid rgba(255,255,255,0.3)",
-    display: "inline-block",
-    paddingBottom: "5px",
-  },
-  form: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "10px",
-  },
-  input: {
-    padding: "10px",
-    borderRadius: "4px",
-    border: "none",
-    outline: "none",
-  },
-  textarea: {
-    padding: "10px",
-    borderRadius: "4px",
-    border: "none",
-    outline: "none",
-    minHeight: "80px",
-    resize: "vertical",
-  },
-  button: {
-    padding: "10px",
-    borderRadius: "4px",
-    border: "none",
-    backgroundColor: "#2c3e50",
-    color: "#fff",
-    cursor: "pointer",
-    fontWeight: "bold",
-    transition: "background 0.3s",
-  },
-  bottom: {
-    marginTop: "40px",
-    textAlign: "center",
-    fontSize: "0.9rem",
-    opacity: 0.8,
-  },
-  divider: {
-    border: "0",
-    borderTop: "1px solid rgba(255,255,255,0.2)",
-    marginBottom: "20px",
-  }
-};
 
 export default Footer;

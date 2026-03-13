@@ -1,7 +1,7 @@
-import { createContext, useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
-
-export const AuthContext = createContext();
+import { AuthContext } from "./authContextInstance";
+import { ensureProfileForUser, getSafeRole } from "../lib/authProfile";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -11,7 +11,23 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let isMounted = true;
 
-    const getUserWithRole = async () => {
+    const resolveAuthenticatedUser = async (session) => {
+      if (!session?.user) return null;
+
+      const authUser = session.user;
+      const { profile, error: profileError } = await ensureProfileForUser(authUser);
+
+      if (profileError && isMounted) {
+        setError(profileError.message);
+      }
+
+      return {
+        ...authUser,
+        role: getSafeRole(profile?.role || authUser.user_metadata?.role),
+      };
+    };
+
+    const loadInitialUser = async () => {
       try {
         setLoading(true);
         setError(null);
@@ -27,29 +43,11 @@ export function AuthProvider({ children }) {
         }
 
         const session = sessionData?.session;
+        const resolvedUser = await resolveAuthenticatedUser(session);
 
-        if (session?.user) {
-          const { data: profile, error: profileError } = await supabase
-            .from("profiles")
-            .select("role")
-            .eq("id", session.user.id)
-            .single();
-
-          if (profileError) {
-            if (!isMounted) return;
-            setError(profileError.message);
-          }
-
-          if (!isMounted) return;
-          setUser({
-            ...session.user,
-            role: profile?.role || null,
-          });
-        } else {
-          if (!isMounted) return;
-          setUser(null);
-        }
-      } catch (err) {
+        if (!isMounted) return;
+        setUser(resolvedUser);
+      } catch {
         if (!isMounted) return;
         setError("Failed to restore session.");
         setUser(null);
@@ -60,7 +58,7 @@ export function AuthProvider({ children }) {
       }
     };
 
-    getUserWithRole();
+    loadInitialUser();
 
     const { data: listener } = supabase.auth.onAuthStateChange(
       async (_event, session) => {
@@ -68,28 +66,15 @@ export function AuthProvider({ children }) {
           setLoading(true);
           setError(null);
 
-          if (session?.user) {
-            const { data: profile, error: profileError } = await supabase
-              .from("profiles")
-              .select("role")
-              .eq("id", session.user.id)
-              .single();
-
-            if (profileError) {
-              setError(profileError.message);
-            }
-
-            setUser({
-              ...session.user,
-              role: profile?.role || null,
-            });
-          } else {
-            setUser(null);
-          }
-        } catch (err) {
+          const resolvedUser = await resolveAuthenticatedUser(session);
+          if (!isMounted) return;
+          setUser(resolvedUser);
+        } catch {
+          if (!isMounted) return;
           setError("Authentication error.");
           setUser(null);
         } finally {
+          if (!isMounted) return;
           setLoading(false);
         }
       }
@@ -97,7 +82,7 @@ export function AuthProvider({ children }) {
 
     return () => {
       isMounted = false;
-      listener.subscription.unsubscribe();
+      listener?.subscription?.unsubscribe();
     };
   }, []);
 

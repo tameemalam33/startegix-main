@@ -1,44 +1,59 @@
 import { useContext, useEffect, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { ArrowRight, Download } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
-import { AuthContext } from "../context/AuthContext";
+import { AuthContext } from "../context/authContextInstance";
+import SectionReveal from "../components/SectionReveal";
+import { blogFallbacks } from "../data/marketingContent";
 
 function ResourcesSection() {
+  const MotionDiv = motion.div;
+  const prefersReducedMotion = useReducedMotion();
+  const navigate = useNavigate();
   const { user } = useContext(AuthContext);
-  const [resources, setResources] = useState([]);
+  const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const fetchResources = async () => {
+    const fetchPosts = async () => {
       try {
         setLoading(true);
         setError(null);
 
         const { data, error: fetchError } = await supabase
-          .from("resources")
-          .select("id, title, url, created_at")
-          .order("created_at", { ascending: false });
+          .from("posts")
+          .select("id, title, content, blog_type, pdf_url, created_at")
+          .order("created_at", { ascending: false })
+          .limit(3);
 
         if (fetchError) {
           setError(fetchError.message);
-          setResources([]);
+          setPosts([]);
           return;
         }
 
-        setResources(data || []);
-      } catch (_err) {
-        setError("Failed to load resources.");
-        setResources([]);
+        setPosts(data || []);
+      } catch {
+        setError("Failed to load blogs.");
+        setPosts([]);
       } finally {
         setLoading(false);
       }
     };
 
-    fetchResources();
+    fetchPosts();
   }, []);
 
-  const handleDownload = async (resource) => {
+  const preview = (content) => {
+    if (!content) return "Login to read the full blog content and insights.";
+    return content.length > 140 ? `${content.slice(0, 140)}...` : content;
+  };
+
+  const handlePdfDownload = async (post) => {
     if (!user) {
+      navigate("/login");
       return;
     }
 
@@ -46,117 +61,114 @@ function ResourcesSection() {
       await supabase.from("downloads").insert([
         {
           user_id: user.id,
-          resource_id: resource.id,
-          resource_title: resource.title,
-          resource_url: resource.url,
+          resource_id: post.id,
+          resource_title: post.title,
+          resource_url: post.pdf_url,
         },
       ]);
-    } catch (_err) {
-      // Best-effort logging; download should still proceed
+    } catch {
+      // Best-effort audit logging only.
     }
 
-    if (resource.url) {
-      window.open(resource.url, "_blank", "noopener,noreferrer");
+    if (post.pdf_url) {
+      window.open(post.pdf_url, "_blank", "noopener,noreferrer");
     }
   };
 
   return (
-    <section style={styles.wrapper}>
-      <h2 style={styles.heading}>Client Resources</h2>
-      <p style={styles.subtitle}>
-        Access helpful guides, PDFs, and reference material curated by our team.
-      </p>
-
-      {loading && <p style={styles.muted}>Loading resources...</p>}
-      {error && <p style={{ color: "#e74c3c" }}>{error}</p>}
-      {!loading && !error && resources.length === 0 && (
-        <p style={styles.muted}>No resources available yet.</p>
-      )}
-
-      <div style={styles.grid}>
-        {resources.map((res) => (
-          <div key={res.id} style={styles.card}>
-            <h3 style={styles.title}>{res.title}</h3>
-            <p style={styles.muted}>
-              Added{" "}
-              {res.created_at
-                ? new Date(res.created_at).toLocaleDateString()
-                : ""}
+    <section id="resources" className="section-wrap bg-[#f2f3f5]">
+      <div className="site-container">
+        <SectionReveal className="mb-8 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+          <div>
+            <p className="section-chip">RESOURCES</p>
+            <h2 className="mt-2 text-4xl font-semibold leading-tight text-slate-900 md:text-5xl">
+              Blog Resources
+            </h2>
+            <p className="mt-3 text-base text-slate-600">
+              Browse recent blogs. Signup is required before reading more or downloading PDF blogs.
             </p>
-            {user ? (
-              <button
-                style={styles.primaryButton}
-                onClick={() => handleDownload(res)}
-              >
-                Download
-              </button>
-            ) : (
-              <button style={styles.disabledButton} disabled>
-                Login required to download
-              </button>
-            )}
           </div>
-        ))}
+          <Link className="inline-flex items-center gap-2 text-lg font-semibold text-brand-500" to="/blogs">
+            View all blogs
+            <ArrowRight size={16} />
+          </Link>
+        </SectionReveal>
+
+        {loading && <p className="text-sm text-slate-500">Loading blogs...</p>}
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        {!loading && !error && posts.length === 0 && (
+          <p className="text-sm text-slate-500">No blogs available yet.</p>
+        )}
+
+        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {posts.map((post, index) => {
+            const image = blogFallbacks[index % blogFallbacks.length].image;
+            const isPdf = post.blog_type === "pdf" || Boolean(post.pdf_url);
+
+            return (
+              <MotionDiv
+                key={post.id}
+                className="overflow-hidden border border-slate-200 bg-white"
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
+                whileInView={prefersReducedMotion ? {} : { opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.25 }}
+                transition={{ duration: 0.45, ease: "easeOut", delay: index * 0.08 }}
+              >
+                <div className="aspect-[1.65] overflow-hidden">
+                  <img src={image} alt={post.title} className="h-full w-full object-cover" />
+                </div>
+                <div className="p-5">
+                  <p className="text-xs text-slate-500">
+                    {post.created_at
+                      ? new Date(post.created_at).toLocaleDateString()
+                      : "Recently published"}
+                  </p>
+                  <h3 className="mt-2 text-2xl font-semibold leading-snug text-slate-900">
+                    {post.title}
+                  </h3>
+                  <p className="mt-3 text-base leading-8 text-slate-600">{preview(post.content)}</p>
+
+                  {user ? (
+                    isPdf ? (
+                      <button
+                        className="mt-5 inline-flex items-center gap-2 rounded-md bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-600"
+                        onClick={() => handlePdfDownload(post)}
+                      >
+                        <Download size={16} />
+                        Download
+                      </button>
+                    ) : (
+                      <Link
+                        to={`/blogs/${post.id}`}
+                        className="mt-5 inline-flex rounded-md bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-600"
+                      >
+                        Read Full Blog
+                      </Link>
+                    )
+                  ) : (
+                    <div className="mt-5 flex items-center gap-2">
+                      <Link
+                        to="/signup"
+                        className="inline-flex rounded-md bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-600"
+                      >
+                        Signup to {isPdf ? "Download" : "Read"}
+                      </Link>
+                      <Link
+                        to="/login"
+                        className="inline-flex rounded-md border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700"
+                      >
+                        Login
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              </MotionDiv>
+            );
+          })}
+        </div>
       </div>
     </section>
   );
 }
 
-const styles = {
-  wrapper: {
-    padding: "60px 80px",
-    backgroundColor: "#f0f4f8",
-  },
-  heading: {
-    fontSize: "26px",
-    marginBottom: "8px",
-    textAlign: "center",
-  },
-  subtitle: {
-    textAlign: "center",
-    color: "#6c757d",
-    marginBottom: "24px",
-  },
-  muted: {
-    color: "#7f8c8d",
-    textAlign: "center",
-  },
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-    gap: "20px",
-    marginTop: "16px",
-  },
-  card: {
-    background: "#ffffff",
-    padding: "16px 18px",
-    borderRadius: "10px",
-    boxShadow: "0 4px 15px rgba(0,0,0,0.08)",
-  },
-  title: {
-    margin: 0,
-    marginBottom: "6px",
-  },
-  primaryButton: {
-    marginTop: "10px",
-    padding: "8px 14px",
-    borderRadius: "6px",
-    border: "none",
-    background: "linear-gradient(90deg, #2ecc71, #3498db)",
-    color: "#fff",
-    cursor: "pointer",
-  },
-  disabledButton: {
-    marginTop: "10px",
-    padding: "8px 14px",
-    borderRadius: "6px",
-    border: "1px solid #d0d7de",
-    background: "#f8f9fb",
-    color: "#95a5a6",
-    cursor: "not-allowed",
-    fontSize: "13px",
-  },
-};
-
 export default ResourcesSection;
-

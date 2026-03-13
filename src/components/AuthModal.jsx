@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
+import {
+  ensureProfileForUser,
+  getDashboardPathForRole,
+  getSafeRole,
+} from "../lib/authProfile";
 
 function AuthModal({ isOpen, onClose, defaultMode = "login" }) {
   const [isSignup, setIsSignup] = useState(defaultMode === "signup");
@@ -8,6 +13,7 @@ function AuthModal({ isOpen, onClose, defaultMode = "login" }) {
   const [accountType, setAccountType] = useState("student");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -16,12 +22,10 @@ function AuthModal({ isOpen, onClose, defaultMode = "login" }) {
 
   if (!isOpen) return null;
 
-  const getSafeRole = (value) => (value === "admin" ? "admin" : "viewer");
-
   const describeProfileError = (error) => {
     if (!error) return "Failed to save profile.";
     if (error.code === "42501") {
-      return "Profile save blocked by Supabase RLS policy (permission denied).";
+      return "Profile save blocked by Supabase RLS policy. Allow INSERT/SELECT on profiles for authenticated users.";
     }
     if (error.code === "23514" || error.code === "22P02") {
       return "Profile save failed due to invalid role value in database constraints.";
@@ -29,57 +33,127 @@ function AuthModal({ isOpen, onClose, defaultMode = "login" }) {
     return error.message || "Failed to save profile.";
   };
 
-  const upsertProfile = async (user, fallback = {}) => {
-    if (!user) return { error: new Error("User not found") };
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-    const metadata = user.user_metadata || {};
-    const profilePayload = {
-      id: user.id,
-      email: user.email || fallback.email || "",
-      name: fallback.name || metadata.name || user.email || "User",
-      role: getSafeRole(fallback.role || metadata.role),
+  const getAuthErrorText = (error) => {
+    if (!error) return "";
+    if (typeof error === "string") return error.toLowerCase();
+    return [error.name, error.message, error?.cause?.message]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+  };
+
+  const isAuthLockError = (error) => {
+    const message = getAuthErrorText(error);
+    return (
+      message.includes("aborterror") ||
+      message.includes("abort error") ||
+      message.includes("navigatorlockacquiretimeouterror") ||
+      message.includes("lock broken by another request") ||
+      message.includes("'steal' option") ||
+      (message.includes("lock") && message.includes("steal"))
+    );
+  };
+
+  const describeAuthError = (error) => {
+    if (isAuthLockError(error)) {
+      return "Auth is busy from another tab/request. Please keep one app tab open and try again.";
+    }
+    return error?.message || "Authentication failed.";
+  };
+
+  const isUserAlreadyRegisteredError = (error) => {
+    const message = getAuthErrorText(error);
+    return (
+      message.includes("user already registered") ||
+      message.includes("already been registered") ||
+      message.includes("email already registered")
+    );
+  };
+
+  const runAuthWithRetry = async (operation, attempts = 4) => {
+    let lockError = null;
+
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      try {
+        const result = await operation();
+        if (!result?.error) {
+          return result;
+        }
+
+        if (!isAuthLockError(result.error)) {
+          return result;
+        }
+
+        lockError = result.error;
+      } catch (error) {
+        if (!isAuthLockError(error)) {
+          throw error;
+        }
+        lockError = error;
+      }
+
+      if (attempt < attempts) {
+        await wait(250 * attempt);
+      }
+    }
+
+    return {
+      data: null,
+      error:
+        lockError ||
+        new Error("Authentication is temporarily locked. Please try again."),
     };
-
-    return supabase.from("profiles").upsert(profilePayload, { onConflict: "id" });
   };
 
   const handleAuth = async () => {
+    if (isSubmitting) return;
+
     try {
       if (!email || !password || (isSignup && !name)) {
         alert("Please fill in all required fields.");
         return;
       }
 
+      setIsSubmitting(true);
+
       if (isSignup) {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: {
-              name,
-              role: "viewer",
-              account_type: accountType,
+        const { data, error } = await runAuthWithRetry(() =>
+          supabase.auth.signUp({
+            email,
+            password,
+            options: {
+              data: {
+                name,
+                role: "viewer",
+                account_type: accountType,
+              },
             },
-          },
-        });
+          })
+        );
 
         if (error) {
-          alert(error.message);
+          if (isUserAlreadyRegisteredError(error)) {
+            alert("This email already has an account. Please login instead.");
+            setIsSignup(false);
+            return;
+          }
+          alert(describeAuthError(error));
           return;
         }
 
         const user = data?.user ?? null;
         const hasSession = Boolean(data?.session);
 
-        // If email confirmation is enabled, there is usually no active session yet.
-        // In that state, table writes protected by auth policies can fail.
+        // With email confirmation enabled, no authenticated session is returned yet.
         if (!user || !hasSession) {
           alert("Signup successful! Please verify your email, then log in.");
-          onClose();
+          navigate("/login", { replace: true });
           return;
         }
 
-        const { error: profileError } = await upsertProfile(user, {
+        const { profile, error: profileError } = await ensureProfileForUser(user, {
           name,
           role: "viewer",
           email,
@@ -91,78 +165,58 @@ function AuthModal({ isOpen, onClose, defaultMode = "login" }) {
           return;
         }
 
-        alert("Signup successful!");
-        onClose();
+        const resolvedRole = getSafeRole(profile?.role || user.user_metadata?.role);
+        navigate(getDashboardPathForRole(resolvedRole), { replace: true });
+        return;
       } else {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
+        const { data, error } = await runAuthWithRetry(() =>
+          supabase.auth.signInWithPassword({
+            email,
+            password,
+          })
+        );
 
         if (error) {
-          alert(error.message);
+          alert(describeAuthError(error));
           return;
         }
 
-        // Resolve authenticated user
-        let user = data?.user;
-        if (!user) {
-          const { data: userData, error: userError } =
-            await supabase.auth.getUser();
-          if (userError) {
-            console.error("[AuthModal] getUser error", userError);
-          }
-          user = userData?.user ?? null;
-        }
+        // Resolve authenticated user from sign-in response to avoid extra auth lock calls.
+        const user = data?.user ?? data?.session?.user ?? null;
 
         if (!user) {
           alert("Login succeeded but user details are missing. Please try again.");
           return;
         }
 
-        // Fetch profile & determine role
-        let resolvedRole = "viewer";
-        const { data: profile, error: profileError } = await supabase
-          .from("profiles")
-          .select("role")
-          .eq("id", user.id)
-          .maybeSingle();
-
-        if (profileError && profileError.code !== "PGRST116") {
-          console.error("[AuthModal] Profile fetch error", profileError);
+        const { profile, error: profileError } = await ensureProfileForUser(user, {
+          email,
+        });
+        if (profileError) {
+          console.error("[AuthModal] Profile sync error", profileError);
+          alert(describeProfileError(profileError));
         }
 
-        if (!profile) {
-          const { error: upsertError } = await upsertProfile(user, { email });
-          if (upsertError) {
-            console.error("[AuthModal] Profile upsert error", upsertError);
-            alert(describeProfileError(upsertError));
-            return;
-          }
-          resolvedRole = getSafeRole(user.user_metadata?.role);
-        } else if (profile.role) {
-          resolvedRole = getSafeRole(profile.role);
-        }
-
-        // Navigate based on role
-        if (resolvedRole === "admin") {
-          navigate("/admin");
-        } else {
-          navigate("/dashboard");
-        }
-
-        onClose();
+        const resolvedRole = getSafeRole(profile?.role || user.user_metadata?.role);
+        navigate(getDashboardPathForRole(resolvedRole), { replace: true });
+        return;
       }
     } catch (err) {
       console.error(err);
-      alert("Unexpected error occurred");
+      alert(describeAuthError(err));
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <div style={styles.overlay}>
-      <div style={styles.modal}>
-        <h2>{isSignup ? "Signup" : "Login"}</h2>
+    <div className="fixed inset-0 z-[1400] flex items-center justify-center bg-slate-900/45 px-4 backdrop-blur-sm">
+      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-7 shadow-soft">
+        <p className="section-chip">{isSignup ? "Create account" : "Client access"}</p>
+        <h2 className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900">{isSignup ? "Signup" : "Login"}</h2>
+        <p className="mt-2 text-sm leading-7 text-slate-600">
+          Access resources, blog content, and your Startegix dashboard.
+        </p>
 
         {isSignup && (
           <>
@@ -171,12 +225,12 @@ function AuthModal({ isOpen, onClose, defaultMode = "login" }) {
               placeholder="Full Name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              style={styles.input}
+              className="input-surface mt-4"
             />
             <select
               value={accountType}
               onChange={(e) => setAccountType(e.target.value)}
-              style={styles.input}
+              className="input-surface mt-3"
             >
               <option value="student">Student</option>
               <option value="employee">Employee</option>
@@ -190,7 +244,7 @@ function AuthModal({ isOpen, onClose, defaultMode = "login" }) {
           placeholder="Email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          style={styles.input}
+          className="input-surface mt-4"
         />
 
         <input
@@ -198,67 +252,32 @@ function AuthModal({ isOpen, onClose, defaultMode = "login" }) {
           placeholder="Password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          style={styles.input}
+          className="input-surface mt-3"
         />
 
-        <button onClick={handleAuth} style={styles.button}>
-          {isSignup ? "Signup" : "Login"}
+        <button
+          onClick={handleAuth}
+          disabled={isSubmitting}
+          className="gradient-button mt-4 w-full disabled:cursor-not-allowed disabled:opacity-70"
+        >
+          {isSubmitting ? "Please wait..." : isSignup ? "Signup" : "Login"}
         </button>
 
         <p
           onClick={() => setIsSignup(!isSignup)}
-          style={{ cursor: "pointer", marginTop: "10px" }}
+          className="mt-4 cursor-pointer text-sm font-semibold text-brand-700"
         >
           {isSignup
             ? "Already have an account? Login"
             : "Don't have an account? Signup"}
         </p>
 
-        <button onClick={onClose} style={styles.closeBtn}>
+        <button onClick={onClose} className="mt-3 text-sm font-semibold text-slate-500 hover:text-slate-700">
           Close
         </button>
       </div>
     </div>
   );
 }
-
-const styles = {
-  overlay: {
-    position: "fixed",
-    top: 0,
-    left: 0,
-    width: "100%",
-    height: "100%",
-    backgroundColor: "rgba(0,0,0,0.5)",
-    display: "flex",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  modal: {
-    backgroundColor: "#fff",
-    padding: "30px",
-    borderRadius: "10px",
-    width: "320px",
-    textAlign: "center",
-  },
-  input: {
-    width: "100%",
-    padding: "10px",
-    marginBottom: "10px",
-  },
-  button: {
-    width: "100%",
-    padding: "10px",
-    background: "linear-gradient(90deg, #2ecc71, #3498db)",
-    color: "#fff",
-    border: "none",
-  },
-  closeBtn: {
-    marginTop: "10px",
-    background: "none",
-    border: "none",
-    cursor: "pointer",
-  },
-};
 
 export default AuthModal;

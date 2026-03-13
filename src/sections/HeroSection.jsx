@@ -1,84 +1,50 @@
+import { motion, useReducedMotion } from "framer-motion";
+import { Link } from "react-router-dom";
+
 function HeroSection() {
+  const prefersReducedMotion = useReducedMotion();
+  const MotionDiv = motion.div;
+
   return (
-    <section style={styles.wrapper}>
-      <p style={styles.smallHeading}>WHAT WE'RE OFFERING!</p>
-
-      <h1 style={styles.mainHeading}>
-        Comprehensive Solutions to Drive Your Business Forward
-      </h1>
-
-      <div style={styles.cardContainer}>
-        <div style={styles.card}>
-          <div style={styles.imagePlaceholder}>Image</div>
-          <h3>ERP Advisory</h3>
-          <p>We assist organizations in selecting the best ERP solution.</p>
-          <button style={styles.btn}>Read More</button>
-        </div>
-
-        <div style={styles.card}>
-          <div style={styles.imagePlaceholder}>Image</div>
-          <h3>Internal Audit</h3>
-          <p>Strong financial and compliance audit services.</p>
-          <button style={styles.btn}>Read More</button>
-        </div>
-
-        <div style={styles.card}>
-          <div style={styles.imagePlaceholder}>Image</div>
-          <h3>Business Consultancy</h3>
-          <p>Strategic consulting to drive business growth.</p>
-          <button style={styles.btn}>Read More</button>
-        </div>
+    <section
+      id="home"
+      className="relative overflow-hidden"
+      style={{
+        backgroundImage:
+          "url('https://images.unsplash.com/photo-1521737604893-d14cc237f11d?auto=format&fit=crop&w=1800&q=80')",
+        backgroundPosition: "center",
+        backgroundSize: "cover",
+      }}
+    >
+      <div className="absolute inset-0 bg-hero-gradient" />
+      <div className="relative site-container flex min-h-[560px] items-center justify-center py-20 text-center">
+        <MotionDiv
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
+          animate={prefersReducedMotion ? {} : { opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, ease: "easeOut" }}
+          className="max-w-5xl text-white"
+        >
+          <h1 className="text-5xl font-semibold leading-tight md:text-7xl">
+            Empowering Businesses With
+            <br />
+            Strategic Solutions
+          </h1>
+          <p className="mt-6 text-xl font-normal leading-9 text-white/95 md:text-2xl">
+            Achieve Your Business Goals With Streamlined Processes And Effective
+            Controls
+          </p>
+          <div className="mt-10">
+            <Link
+              to="/#contact"
+              className="inline-flex rounded-md bg-brand-500 px-12 py-4 text-base font-semibold text-white transition hover:bg-brand-600"
+            >
+              Contact Us
+            </Link>
+          </div>
+        </MotionDiv>
       </div>
     </section>
   );
 }
-
-const styles = {
-  wrapper: {
-    padding: "80px 60px",
-    textAlign: "center",
-    backgroundColor: "#f8f9fa",
-  },
-  smallHeading: {
-    color: "#3498db",
-    fontWeight: "600",
-    marginBottom: "10px",
-  },
-  mainHeading: {
-    fontSize: "36px",
-    marginBottom: "60px",
-  },
-  cardContainer: {
-    display: "flex",
-    justifyContent: "center",
-    gap: "30px",
-  },
-  card: {
-    width: "320px",
-    backgroundColor: "#fff",
-    borderRadius: "8px",
-    padding: "20px",
-    boxShadow: "0 5px 20px rgba(0,0,0,0.05)",
-    border: "1px solid rgba(52,152,219,0.15)",
-    textAlign: "left",
-  },
-  imagePlaceholder: {
-    width: "100%",
-    height: "180px",
-    backgroundColor: "#e5e7eb",
-    marginBottom: "15px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  btn: {
-    marginTop: "15px",
-    padding: "8px 16px",
-    background: "linear-gradient(90deg, #2ecc71, #3498db)",
-    color: "#fff",
-    border: "none",
-    borderRadius: "5px",
-  },
-};
 
 export default HeroSection;

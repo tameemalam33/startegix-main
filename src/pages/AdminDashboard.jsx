@@ -1,1066 +1,401 @@
-import { useContext, useEffect, useState } from "react";
-import { AuthContext } from "../context/AuthContext";
-import { supabase } from "../lib/supabase";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { AuthContext } from "../context/authContextInstance";
+import { supabase } from "../lib/supabase";
+
+const AD_TABLES = ["advertisements", "ads", "ad_banners"];
+
+const isMissingTable = (error) => {
+  if (!error) return false;
+  const message = (error.message || "").toLowerCase();
+  return (
+    message.includes("does not exist") ||
+    message.includes("relation") ||
+    error.code === "PGRST205"
+  );
+};
 
 function AdminDashboard() {
   const { user } = useContext(AuthContext);
   const navigate = useNavigate();
 
-  const [activeSection, setActiveSection] = useState("overview");
+  const [section, setSection] = useState("overview");
+  const [notice, setNotice] = useState("");
 
-  const [overview, setOverview] = useState({
-    posts: 0,
-    messages: 0,
-    resources: 0,
-    downloads: 0,
-  });
-  const [overviewLoading, setOverviewLoading] = useState(true);
-  const [overviewError, setOverviewError] = useState(null);
-
-  const [postTitle, setPostTitle] = useState("");
-  const [postType, setPostType] = useState("text");
-  const [postContent, setPostContent] = useState("");
-  const [postPdfUrl, setPostPdfUrl] = useState("");
   const [posts, setPosts] = useState([]);
-  const [postsLoading, setPostsLoading] = useState(true);
-  const [postsError, setPostsError] = useState(null);
-  const [editingPostId, setEditingPostId] = useState(null);
-
   const [messages, setMessages] = useState([]);
-  const [messagesLoading, setMessagesLoading] = useState(true);
-  const [messagesError, setMessagesError] = useState(null);
-
-  const [resources, setResources] = useState([]);
-  const [resourcesLoading, setResourcesLoading] = useState(true);
-  const [resourcesError, setResourcesError] = useState(null);
-  const [resourceTitle, setResourceTitle] = useState("");
-  const [resourceUrl, setResourceUrl] = useState("");
-  const [editingResourceId, setEditingResourceId] = useState(null);
-
   const [downloads, setDownloads] = useState([]);
-  const [downloadsLoading, setDownloadsLoading] = useState(true);
-  const [downloadsError, setDownloadsError] = useState(null);
+  const [ads, setAds] = useState([]);
 
-  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [adsTable, setAdsTable] = useState(null);
+
+  const [blogForm, setBlogForm] = useState({
+    id: null,
+    title: "",
+    type: "text",
+    content: "",
+    pdfUrl: "",
+  });
+  const [adForm, setAdForm] = useState({
+    id: null,
+    title: "",
+    image_url: "",
+    link_url: "",
+    is_active: true,
+  });
 
   useEffect(() => {
-    if (user && user.role !== "admin") {
-      navigate("/");
-    }
-  }, [user, navigate]);
+    if (user && user.role !== "admin") navigate("/");
+  }, [navigate, user]);
 
   useEffect(() => {
     if (!user) return;
-    fetchOverview();
-    fetchPosts();
-    fetchMessages();
-    fetchResources();
-    fetchDownloads();
+    loadAll();
   }, [user]);
 
-  const fetchOverview = async () => {
-    try {
-      setOverviewLoading(true);
-      setOverviewError(null);
-
-      const [
-        { count: postsCount, error: postsErr },
-        { count: messagesCount, error: messagesErr },
-        { count: resourcesCount, error: resourcesErr },
-        { count: downloadsCount, error: downloadsErr },
-      ] = await Promise.all([
-        supabase.from("posts").select("id", { count: "exact", head: true }),
-        supabase.from("messages").select("id", { count: "exact", head: true }),
-        supabase.from("resources").select("id", { count: "exact", head: true }),
-        supabase.from("downloads").select("id", { count: "exact", head: true }),
-      ]);
-
-      if (postsErr || messagesErr || resourcesErr || downloadsErr) {
-        setOverviewError(
-          postsErr?.message ||
-            messagesErr?.message ||
-            resourcesErr?.message ||
-            downloadsErr?.message ||
-            "Failed to load summary."
-        );
-        return;
-      }
-
-      setOverview({
-        posts: postsCount || 0,
-        messages: messagesCount || 0,
-        resources: resourcesCount || 0,
-        downloads: downloadsCount || 0,
-      });
-    } catch {
-      setOverviewError("Failed to load summary.");
-    } finally {
-      setOverviewLoading(false);
+  const resolveAdsTable = async () => {
+    for (const table of AD_TABLES) {
+      const { error: probeError } = await supabase
+        .from(table)
+        .select("id", { count: "exact", head: true });
+      if (!probeError || !isMissingTable(probeError)) return table;
     }
+    return null;
   };
 
-  const fetchPosts = async () => {
+  const loadAll = async () => {
     try {
-      setPostsLoading(true);
-      setPostsError(null);
+      setLoading(true);
+      setError("");
 
-      const { data, error } = await supabase
-        .from("posts")
-        .select("id, title, blog_type, content, pdf_url, created_at")
-        .order("created_at", { ascending: false });
+      const table = await resolveAdsTable();
+      setAdsTable(table);
 
-      if (error) {
-        setPostsError(error.message);
-        setPosts([]);
-        return;
-      }
-
-      setPosts(data || []);
-    } catch {
-      setPostsError("Failed to load posts.");
-      setPosts([]);
-    } finally {
-      setPostsLoading(false);
-    }
-  };
-
-  const fetchMessages = async () => {
-    try {
-      setMessagesLoading(true);
-      setMessagesError(null);
-
-      const { data, error } = await supabase
-        .from("messages")
-        .select("id, name, email, message, created_at")
-        .order("created_at", { ascending: false });
-
-      if (error) {
-        setMessagesError(error.message);
-        setMessages([]);
-        return;
-      }
-
-      setMessages(data || []);
-    } catch {
-      setMessagesError("Failed to load messages.");
-      setMessages([]);
-    } finally {
-      setMessagesLoading(false);
-    }
-  };
-
-  const fetchResources = async () => {
-    try {
-      setResourcesLoading(true);
-      setResourcesError(null);
-
-      const { data, error } = await supabase
-        .from("resources")
-        .select("id, title, url, created_at")
-        .order("created_at", { ascending: false });
-
-      if (error) {
-        setResourcesError(error.message);
-        setResources([]);
-        return;
-      }
-
-      setResources(data || []);
-    } catch {
-      setResourcesError("Failed to load resources.");
-      setResources([]);
-    } finally {
-      setResourcesLoading(false);
-    }
-  };
-
-  const fetchDownloads = async () => {
-    try {
-      setDownloadsLoading(true);
-      setDownloadsError(null);
-
-      const { data: downloadsData, error: downloadsErr } = await supabase
-        .from("downloads")
-        .select("id, user_id, resource_id, resource_title, downloaded_at")
-        .order("downloaded_at", { ascending: false });
-
-      if (downloadsErr) {
-        setDownloadsError(downloadsErr.message);
-        setDownloads([]);
-        return;
-      }
-
-      const userIds = Array.from(
-        new Set((downloadsData || []).map((d) => d.user_id).filter(Boolean))
-      );
-      const resourceIds = Array.from(
-        new Set(
-          (downloadsData || []).map((d) => d.resource_id).filter(Boolean)
-        )
-      );
-
-      const [profilesRes, resourcesRes] = await Promise.all([
-        userIds.length
-          ? supabase
-              .from("profiles")
-              .select("id, email")
-              .in("id", userIds)
-          : Promise.resolve({ data: [], error: null }),
-        resourceIds.length
-          ? supabase
-              .from("resources")
-              .select("id, title")
-              .in("id", resourceIds)
+      const [postsRes, messagesRes, downloadsRes, adsRes] = await Promise.all([
+        supabase
+          .from("posts")
+          .select("id,title,blog_type,content,pdf_url,created_at")
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("messages")
+          .select("id,name,email,message,created_at")
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("downloads")
+          .select("id,user_id,resource_title,resource_url,downloaded_at")
+          .order("downloaded_at", { ascending: false }),
+        table
+          ? supabase.from(table).select("*").order("created_at", { ascending: false })
           : Promise.resolve({ data: [], error: null }),
       ]);
 
-      if (profilesRes.error || resourcesRes.error) {
-        setDownloadsError(
-          profilesRes.error?.message ||
-            resourcesRes.error?.message ||
-            "Failed to resolve download details."
+      if (postsRes.error || messagesRes.error || downloadsRes.error || adsRes.error) {
+        setError(
+          postsRes.error?.message ||
+            messagesRes.error?.message ||
+            downloadsRes.error?.message ||
+            adsRes.error?.message ||
+            "Failed to load admin data."
         );
       }
 
-      const profileMap = new Map(
-        (profilesRes.data || []).map((p) => [p.id, p.email])
-      );
-      const resourceMap = new Map(
-        (resourcesRes.data || []).map((r) => [r.id, r.title])
-      );
-
-      const merged =
-        downloadsData?.map((d) => ({
-          id: d.id,
-          downloaded_at: d.downloaded_at,
-          userEmail: profileMap.get(d.user_id) || d.user_id || "Unknown user",
-          resourceTitle:
-            resourceMap.get(d.resource_id) ||
-            d.resource_title ||
-            "Unknown resource",
-        })) || [];
-
-      setDownloads(merged);
+      setPosts(postsRes.data || []);
+      setMessages(messagesRes.data || []);
+      setDownloads(downloadsRes.data || []);
+      setAds(adsRes.data || []);
     } catch {
-      setDownloadsError("Failed to load downloads.");
-      setDownloads([]);
+      setError("Failed to load dashboard data.");
     } finally {
-      setDownloadsLoading(false);
+      setLoading(false);
     }
   };
 
-  const resetPostForm = () => {
-    setPostTitle("");
-    setPostType("text");
-    setPostContent("");
-    setPostPdfUrl("");
-    setEditingPostId(null);
-  };
-
-  const resetResourceForm = () => {
-    setResourceTitle("");
-    setResourceUrl("");
-    setEditingResourceId(null);
-  };
-
-  const handleCreateOrUpdatePost = async () => {
-    setPostsError(null);
-
-    if (!postTitle) {
-      alert("Title is required.");
-      return;
+  const saveBlog = async () => {
+    if (!blogForm.title.trim()) return setError("Blog title is required.");
+    if (blogForm.type === "text" && !blogForm.content.trim()) {
+      return setError("Text blog content is required.");
     }
-
-    if (postType === "text" && !postContent) {
-      alert("Content is required for text blogs.");
-      return;
-    }
-
-    if (postType === "pdf" && !postPdfUrl) {
-      alert("PDF URL is required for PDF blogs.");
-      return;
+    if (blogForm.type === "pdf" && !blogForm.pdfUrl.trim()) {
+      return setError("PDF URL is required for PDF blog.");
     }
 
     const payload =
-      postType === "text"
+      blogForm.type === "pdf"
         ? {
-            title: postTitle,
-            blog_type: "text",
-            content: postContent,
-            pdf_url: null,
-          }
-        : {
-            title: postTitle,
+            title: blogForm.title.trim(),
             blog_type: "pdf",
             content: null,
-            pdf_url: postPdfUrl,
+            pdf_url: blogForm.pdfUrl.trim(),
+          }
+        : {
+            title: blogForm.title.trim(),
+            blog_type: "text",
+            content: blogForm.content.trim(),
+            pdf_url: null,
           };
 
-    setSaving(true);
+    const query = blogForm.id
+      ? supabase.from("posts").update(payload).eq("id", blogForm.id)
+      : supabase.from("posts").insert([payload]);
 
-    try {
-      if (editingPostId) {
-        const { error } = await supabase
-          .from("posts")
-          .update(payload)
-          .eq("id", editingPostId);
+    const { error: saveError } = await query;
+    if (saveError) return setError(saveError.message);
 
-        if (error) {
-          setPostsError(error.message);
-          alert(error.message);
-          return;
-        }
-
-        alert("Blog updated successfully.");
-      } else {
-        const { error } = await supabase.from("posts").insert([payload]);
-
-        if (error) {
-          setPostsError(error.message);
-          alert(error.message);
-          return;
-        }
-
-        alert("Blog created successfully.");
-      }
-
-      resetPostForm();
-      fetchPosts();
-      fetchOverview();
-    } catch {
-      setPostsError("Failed to save blog.");
-      alert("Failed to save blog.");
-    } finally {
-      setSaving(false);
-    }
+    setNotice(blogForm.id ? "Blog updated." : "Blog published.");
+    setBlogForm({ id: null, title: "", type: "text", content: "", pdfUrl: "" });
+    setError("");
+    await loadAll();
   };
 
-  const handleEditPost = (post) => {
-    setEditingPostId(post.id);
-    setPostTitle(post.title);
-    const type = post.blog_type || (post.pdf_url ? "pdf" : "text");
-    setPostType(type);
-    if (type === "text") {
-      setPostContent(post.content || "");
-      setPostPdfUrl("");
-    } else {
-      setPostPdfUrl(post.pdf_url || "");
-      setPostContent("");
-    }
+  const deleteBlog = async (id) => {
+    if (!window.confirm("Delete this blog?")) return;
+    const { error: deleteError } = await supabase.from("posts").delete().eq("id", id);
+    if (deleteError) return setError(deleteError.message);
+    setNotice("Blog deleted.");
+    setError("");
+    await loadAll();
   };
 
-  const handleDeletePost = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this blog?")) {
-      return;
+  const saveAd = async () => {
+    if (!adsTable) return setError("Ads table is not available.");
+    if (!adForm.title.trim() || !adForm.image_url.trim() || !adForm.link_url.trim()) {
+      return setError("Ad title, image URL, and link URL are required.");
     }
 
-    setSaving(true);
-    setPostsError(null);
+    const payload = {
+      title: adForm.title.trim(),
+      image_url: adForm.image_url.trim(),
+      link_url: adForm.link_url.trim(),
+      is_active: adForm.is_active,
+    };
+    let query = adForm.id
+      ? supabase.from(adsTable).update(payload).eq("id", adForm.id)
+      : supabase.from(adsTable).insert([payload]);
+    let { error: saveError } = await query;
 
-    try {
-      const { error } = await supabase.from("posts").delete().eq("id", id);
-
-      if (error) {
-        setPostsError(error.message);
-        alert(error.message);
-        return;
-      }
-
-      fetchPosts();
-      fetchOverview();
-    } catch {
-      setPostsError("Failed to delete blog.");
-      alert("Failed to delete blog.");
-    } finally {
-      setSaving(false);
+    if (
+      saveError &&
+      (saveError.message || "").toLowerCase().includes("is_active")
+    ) {
+      const fallbackPayload = {
+        title: adForm.title.trim(),
+        image_url: adForm.image_url.trim(),
+        link_url: adForm.link_url.trim(),
+        active: adForm.is_active,
+      };
+      query = adForm.id
+        ? supabase.from(adsTable).update(fallbackPayload).eq("id", adForm.id)
+        : supabase.from(adsTable).insert([fallbackPayload]);
+      ({ error: saveError } = await query);
     }
+
+    if (saveError) return setError(saveError.message);
+
+    setNotice(adForm.id ? "Advertisement updated." : "Advertisement created.");
+    setAdForm({ id: null, title: "", image_url: "", link_url: "", is_active: true });
+    setError("");
+    await loadAll();
   };
 
-  const handleCreateOrUpdateResource = async () => {
-    setResourcesError(null);
-
-    if (!resourceTitle || !resourceUrl) {
-      alert("Please provide a title and URL.");
-      return;
-    }
-
-    setSaving(true);
-
-    try {
-      if (editingResourceId) {
-        const { error } = await supabase
-          .from("resources")
-          .update({ title: resourceTitle, url: resourceUrl })
-          .eq("id", editingResourceId);
-
-        if (error) {
-          setResourcesError(error.message);
-          alert(error.message);
-          return;
-        }
-
-        alert("Resource updated successfully.");
-      } else {
-        const { error } = await supabase
-          .from("resources")
-          .insert([{ title: resourceTitle, url: resourceUrl }]);
-
-        if (error) {
-          setResourcesError(error.message);
-          alert(error.message);
-          return;
-        }
-
-        alert("Resource created successfully.");
-      }
-
-      resetResourceForm();
-      fetchResources();
-      fetchOverview();
-    } catch {
-      setResourcesError("Failed to save resource.");
-      alert("Failed to save resource.");
-    } finally {
-      setSaving(false);
-    }
+  const deleteAd = async (id) => {
+    if (!adsTable || !window.confirm("Delete this advertisement?")) return;
+    const { error: deleteError } = await supabase.from(adsTable).delete().eq("id", id);
+    if (deleteError) return setError(deleteError.message);
+    setNotice("Advertisement deleted.");
+    setError("");
+    await loadAll();
   };
 
-  const handleEditResource = (res) => {
-    setEditingResourceId(res.id);
-    setResourceTitle(res.title);
-    setResourceUrl(res.url);
-  };
+  const analytics = useMemo(() => {
+    const stats = new Map();
+    downloads.forEach((row) => {
+      const key = row.resource_title || "Untitled blog";
+      if (!stats.has(key)) stats.set(key, { blog: key, total: 0, users: new Set() });
+      const item = stats.get(key);
+      item.total += 1;
+      if (row.user_id) item.users.add(row.user_id);
+    });
+    return Array.from(stats.values())
+      .map((item) => ({ blog: item.blog, total: item.total, users: item.users.size }))
+      .sort((a, b) => b.total - a.total);
+  }, [downloads]);
 
-  const handleDeleteResource = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this resource?")) {
-      return;
-    }
-
-    setSaving(true);
-    setResourcesError(null);
-
-    try {
-      const { error } = await supabase
-        .from("resources")
-        .delete()
-        .eq("id", id);
-
-      if (error) {
-        setResourcesError(error.message);
-        alert(error.message);
-        return;
-      }
-
-      fetchResources();
-      fetchOverview();
-    } catch {
-      setResourcesError("Failed to delete resource.");
-      alert("Failed to delete resource.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleLogout = async () => {
+  const logout = async () => {
     await supabase.auth.signOut();
     navigate("/login");
   };
 
-  if (!user) {
-    return null;
-  }
-
-  const renderOverview = () => (
-    <div>
-      <h2 style={styles.sectionTitle}>Overview</h2>
-      {overviewLoading && <p style={styles.muted}>Loading summary...</p>}
-      {overviewError && (
-        <p style={{ color: "#e74c3c" }}>{overviewError}</p>
-      )}
-      {!overviewLoading && !overviewError && (
-        <div style={styles.overviewGrid}>
-          <div style={styles.overviewCard}>
-            <p style={styles.overviewLabel}>Blog Posts</p>
-            <p style={styles.overviewValue}>{overview.posts}</p>
-          </div>
-          <div style={styles.overviewCard}>
-            <p style={styles.overviewLabel}>Messages</p>
-            <p style={styles.overviewValue}>{overview.messages}</p>
-          </div>
-          <div style={styles.overviewCard}>
-            <p style={styles.overviewLabel}>Resources</p>
-            <p style={styles.overviewValue}>{overview.resources}</p>
-          </div>
-          <div style={styles.overviewCard}>
-            <p style={styles.overviewLabel}>Downloads</p>
-            <p style={styles.overviewValue}>{overview.downloads}</p>
-          </div>
-        </div>
-      )}
-      <div style={styles.card}>
-        <h3>Admin Info</h3>
-        <p>
-          <strong>Email:</strong> {user.email}
-        </p>
-        <p>
-          <strong>User ID:</strong> {user.id}
-        </p>
-      </div>
-    </div>
-  );
-
-  const renderBlogs = () => (
-    <div>
-      <h2 style={styles.sectionTitle}>Manage Blogs</h2>
-      <div style={styles.card}>
-        <h3 style={{ marginTop: 0 }}>
-          {editingPostId ? "Edit Blog" : "Create Blog"}
-        </h3>
-        <input
-          type="text"
-          placeholder="Blog title"
-          value={postTitle}
-          onChange={(e) => setPostTitle(e.target.value)}
-          style={styles.input}
-        />
-        <select
-          value={postType}
-          onChange={(e) => setPostType(e.target.value)}
-          style={styles.input}
-        >
-          <option value="text">Text blog</option>
-          <option value="pdf">PDF blog</option>
-        </select>
-        {postType === "text" ? (
-          <textarea
-            placeholder="Blog content"
-            value={postContent}
-            onChange={(e) => setPostContent(e.target.value)}
-            style={styles.textarea}
-          />
-        ) : (
-          <input
-            type="text"
-            placeholder="PDF URL"
-            value={postPdfUrl}
-            onChange={(e) => setPostPdfUrl(e.target.value)}
-            style={styles.input}
-          />
-        )}
-        <div style={{ display: "flex", gap: "10px", marginTop: "8px" }}>
-          <button
-            style={styles.primaryButton}
-            onClick={handleCreateOrUpdatePost}
-            disabled={saving}
-          >
-            {saving
-              ? "Saving..."
-              : editingPostId
-              ? "Update Blog"
-              : "Publish Blog"}
-          </button>
-          {editingPostId && (
-            <button
-              style={styles.secondaryButton}
-              onClick={resetPostForm}
-              disabled={saving}
-            >
-              Cancel
-            </button>
-          )}
-        </div>
-        {postsError && (
-          <p style={{ color: "#e74c3c", marginTop: "8px" }}>{postsError}</p>
-        )}
-      </div>
-
-      <div style={styles.card}>
-        <h3 style={{ marginTop: 0 }}>All Blogs</h3>
-        {postsLoading && <p style={styles.muted}>Loading blogs...</p>}
-        {!postsLoading && posts.length === 0 && (
-          <p style={styles.muted}>No blogs yet.</p>
-        )}
-        {!postsLoading &&
-          posts.length > 0 &&
-          posts.map((post) => (
-            <div key={post.id} style={styles.listRow}>
-              <div>
-                <p style={{ margin: 0, fontWeight: 500 }}>{post.title}</p>
-                <p style={styles.muted}>
-                  {post.blog_type === "pdf" ? "PDF" : "Text"} ·{" "}
-                  {post.created_at
-                    ? new Date(post.created_at).toLocaleDateString()
-                    : ""}
-                </p>
-              </div>
-              <div style={{ display: "flex", gap: "8px" }}>
-                <span
-                  style={
-                    post.blog_type === "pdf"
-                      ? styles.typeBadgePdf
-                      : styles.typeBadgeText
-                  }
-                >
-                  {post.blog_type === "pdf" ? "PDF" : "TEXT"}
-                </span>
-                <button
-                  style={styles.smallButtonSecondary}
-                  onClick={() => handleEditPost(post)}
-                  disabled={saving}
-                >
-                  Edit
-                </button>
-                <button
-                  style={styles.smallButtonDanger}
-                  onClick={() => handleDeletePost(post.id)}
-                  disabled={saving}
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          ))}
-      </div>
-    </div>
-  );
-
-  const renderResources = () => (
-    <div>
-      <h2 style={styles.sectionTitle}>Manage Resources</h2>
-      <div style={styles.card}>
-        <h3 style={{ marginTop: 0 }}>
-          {editingResourceId ? "Edit Resource" : "Add Resource"}
-        </h3>
-        <input
-          type="text"
-          placeholder="Resource title"
-          value={resourceTitle}
-          onChange={(e) => setResourceTitle(e.target.value)}
-          style={styles.input}
-        />
-        <input
-          type="text"
-          placeholder="Resource URL (PDF, link, etc.)"
-          value={resourceUrl}
-          onChange={(e) => setResourceUrl(e.target.value)}
-          style={styles.input}
-        />
-        <div style={{ display: "flex", gap: "10px", marginTop: "8px" }}>
-          <button
-            style={styles.primaryButton}
-            onClick={handleCreateOrUpdateResource}
-            disabled={saving}
-          >
-            {saving
-              ? "Saving..."
-              : editingResourceId
-              ? "Update Resource"
-              : "Add Resource"}
-          </button>
-          {editingResourceId && (
-            <button
-              style={styles.secondaryButton}
-              onClick={resetResourceForm}
-              disabled={saving}
-            >
-              Cancel
-            </button>
-          )}
-        </div>
-        {resourcesError && (
-          <p style={{ color: "#e74c3c", marginTop: "8px" }}>
-            {resourcesError}
-          </p>
-        )}
-      </div>
-
-      <div style={styles.card}>
-        <h3 style={{ marginTop: 0 }}>All Resources</h3>
-        {resourcesLoading && <p style={styles.muted}>Loading resources...</p>}
-        {!resourcesLoading && resources.length === 0 && (
-          <p style={styles.muted}>No resources added yet.</p>
-        )}
-        {!resourcesLoading &&
-          resources.length > 0 &&
-          resources.map((res) => (
-            <div key={res.id} style={styles.listRow}>
-              <div>
-                <p style={{ margin: 0, fontWeight: 500 }}>{res.title}</p>
-                <p style={styles.muted}>{res.url}</p>
-              </div>
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button
-                  style={styles.smallButtonSecondary}
-                  onClick={() => handleEditResource(res)}
-                  disabled={saving}
-                >
-                  Edit
-                </button>
-                <button
-                  style={styles.smallButtonDanger}
-                  onClick={() => handleDeleteResource(res.id)}
-                  disabled={saving}
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          ))}
-      </div>
-    </div>
-  );
-
-  const renderMessages = () => (
-    <div>
-      <h2 style={styles.sectionTitle}>View Messages</h2>
-      <div style={styles.card}>
-        {messagesError && (
-          <p style={{ color: "#e74c3c" }}>{messagesError}</p>
-        )}
-        {messagesLoading && <p style={styles.muted}>Loading messages...</p>}
-        {!messagesLoading && messages.length === 0 && (
-          <p style={styles.muted}>No messages received yet.</p>
-        )}
-        {!messagesLoading && messages.length > 0 && (
-          <div style={styles.table}>
-            <div style={styles.tableHeader}>
-              <span style={{ flex: 1 }}>Name</span>
-              <span style={{ flex: 1 }}>Email</span>
-              <span style={{ flex: 2 }}>Message</span>
-              <span style={{ width: 140 }}>Date</span>
-            </div>
-            {messages.map((msg) => (
-              <div key={msg.id} style={styles.tableRow}>
-                <span style={{ flex: 1 }}>{msg.name}</span>
-                <span style={{ flex: 1 }}>{msg.email}</span>
-                <span style={{ flex: 2 }}>{msg.message}</span>
-                <span style={{ width: 140, fontSize: "12px" }}>
-                  {msg.created_at
-                    ? new Date(msg.created_at).toLocaleString()
-                    : ""}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-
-  const renderDownloads = () => (
-    <div>
-      <h2 style={styles.sectionTitle}>View Downloads</h2>
-      <div style={styles.card}>
-        {downloadsError && (
-          <p style={{ color: "#e74c3c" }}>{downloadsError}</p>
-        )}
-        {downloadsLoading && <p style={styles.muted}>Loading downloads...</p>}
-        {!downloadsLoading && downloads.length === 0 && !downloadsError && (
-          <p style={styles.muted}>No downloads recorded yet.</p>
-        )}
-        {!downloadsLoading && downloads.length > 0 && (
-          <div style={styles.table}>
-            <div style={styles.tableHeader}>
-              <span style={{ flex: 1 }}>User</span>
-              <span style={{ flex: 2 }}>Resource</span>
-              <span style={{ width: 160 }}>Downloaded At</span>
-            </div>
-            {downloads.map((row) => (
-              <div key={row.id} style={styles.tableRow}>
-                <span style={{ flex: 1 }}>{row.userEmail}</span>
-                <span style={{ flex: 2 }}>{row.resourceTitle}</span>
-                <span style={{ width: 160, fontSize: "12px" }}>
-                  {row.downloaded_at
-                    ? new Date(row.downloaded_at).toLocaleString()
-                    : ""}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  if (!user) return null;
 
   return (
-    <div style={styles.shell}>
-      <aside style={styles.sidebar}>
-        <div>
-          <div style={styles.sidebarHeader}>
-            <span style={styles.sidebarTitle}>Admin Panel</span>
+    <div className="min-h-screen bg-[#f2f3f5]">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="site-container flex items-center justify-between py-5">
+          <h1 className="text-2xl font-semibold text-slate-900">Admin Dashboard</h1>
+          <div className="flex gap-2">
+            <button className="ghost-button !px-4 !py-2" onClick={() => navigate("/")}>Home</button>
+            <button className="gradient-button !px-4 !py-2" onClick={logout}>Logout</button>
           </div>
-          <nav>
-            <button
-              style={
-                activeSection === "overview"
-                  ? styles.sidebarItemActive
-                  : styles.sidebarItem
-              }
-              onClick={() => setActiveSection("overview")}
-            >
-              Overview
-            </button>
-            <button
-              style={
-                activeSection === "blogs"
-                  ? styles.sidebarItemActive
-                  : styles.sidebarItem
-              }
-              onClick={() => setActiveSection("blogs")}
-            >
-              Manage Blogs
-            </button>
-            <button
-              style={
-                activeSection === "resources"
-                  ? styles.sidebarItemActive
-                  : styles.sidebarItem
-              }
-              onClick={() => setActiveSection("resources")}
-            >
-              Manage Resources
-            </button>
-            <button
-              style={
-                activeSection === "messages"
-                  ? styles.sidebarItemActive
-                  : styles.sidebarItem
-              }
-              onClick={() => setActiveSection("messages")}
-            >
-              View Messages
-            </button>
-            <button
-              style={
-                activeSection === "downloads"
-                  ? styles.sidebarItemActive
-                  : styles.sidebarItem
-              }
-              onClick={() => setActiveSection("downloads")}
-            >
-              View Downloads
-            </button>
-          </nav>
         </div>
-        <div style={styles.sidebarFooter}>
-          <button style={styles.sidebarLogout} onClick={handleLogout}>
-            Logout
-          </button>
-          <button
-            style={styles.backHome}
-            onClick={() => navigate("/")}
-          >
-            ← Back to Home
-          </button>
-        </div>
-      </aside>
+      </header>
 
-      <main style={styles.main}>
-        {activeSection === "overview" && renderOverview()}
-        {activeSection === "blogs" && renderBlogs()}
-        {activeSection === "resources" && renderResources()}
-        {activeSection === "messages" && renderMessages()}
-        {activeSection === "downloads" && renderDownloads()}
-      </main>
+      <div className="site-container grid gap-6 py-8 lg:grid-cols-[220px_minmax(0,1fr)]">
+        <aside className="h-fit border border-slate-200 bg-white p-3">
+          {["overview", "blogs", "ads", "messages", "analytics"].map((key) => (
+            <button
+              key={key}
+              onClick={() => setSection(key)}
+              className={`mb-1 w-full rounded-md px-3 py-2 text-left text-sm font-semibold ${
+                section === key ? "bg-brand-500 text-white" : "text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              {key === "overview" && "Overview"}
+              {key === "blogs" && "Manage Blogs"}
+              {key === "ads" && "Manage Ads"}
+              {key === "messages" && "Messages"}
+              {key === "analytics" && "Analytics"}
+            </button>
+          ))}
+        </aside>
+
+        <main className="space-y-4">
+          {loading && <p className="text-sm text-slate-500">Loading dashboard...</p>}
+          {notice && <p className="border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-700">{notice}</p>}
+          {error && <p className="border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{error}</p>}
+
+          {!loading && section === "overview" && (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              {[["Blogs", posts.length], ["Ads", ads.length], ["Messages", messages.length], ["Downloads", downloads.length]].map(([label, value]) => (
+                <div key={label} className="border border-slate-200 bg-white p-4">
+                  <p className="text-sm font-semibold text-slate-600">{label}</p>
+                  <p className="mt-2 text-3xl font-semibold text-slate-900">{value}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!loading && section === "blogs" && (
+            <div className="grid gap-4">
+              <div className="border border-slate-200 bg-white p-5">
+                <h2 className="text-xl font-semibold text-slate-900">{blogForm.id ? "Edit Blog" : "Publish Blog"}</h2>
+                <div className="mt-4 grid gap-3">
+                  <input className="input-surface" placeholder="Blog title" value={blogForm.title} onChange={(e) => setBlogForm((s) => ({ ...s, title: e.target.value }))} />
+                  <select className="input-surface" value={blogForm.type} onChange={(e) => setBlogForm((s) => ({ ...s, type: e.target.value }))}>
+                    <option value="text">Text Blog</option>
+                    <option value="pdf">PDF Blog</option>
+                  </select>
+                  {blogForm.type === "text" ? (
+                    <textarea className="input-surface min-h-[160px] resize-y" placeholder="Blog content" value={blogForm.content} onChange={(e) => setBlogForm((s) => ({ ...s, content: e.target.value }))} />
+                  ) : (
+                    <input className="input-surface" placeholder="PDF URL" value={blogForm.pdfUrl} onChange={(e) => setBlogForm((s) => ({ ...s, pdfUrl: e.target.value }))} />
+                  )}
+                </div>
+                <div className="mt-4 flex gap-2">
+                  <button className="gradient-button !px-4 !py-2" onClick={saveBlog}>{blogForm.id ? "Update Blog" : "Publish Blog"}</button>
+                  {blogForm.id && <button className="ghost-button !px-4 !py-2" onClick={() => setBlogForm({ id: null, title: "", type: "text", content: "", pdfUrl: "" })}>Cancel</button>}
+                </div>
+              </div>
+              <div className="border border-slate-200 bg-white p-5">
+                <h3 className="text-lg font-semibold text-slate-900">All Blogs</h3>
+                <div className="mt-3 grid gap-3">
+                  {posts.map((item) => (
+                    <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 border border-slate-100 bg-slate-50 p-3">
+                      <div>
+                        <p className="font-semibold text-slate-900">{item.title}</p>
+                        <p className="text-xs text-slate-500">{(item.blog_type || "text").toUpperCase()}</p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button className="ghost-button !px-3 !py-2 !text-xs" onClick={() => setBlogForm({ id: item.id, title: item.title || "", type: item.blog_type || (item.pdf_url ? "pdf" : "text"), content: item.content || "", pdfUrl: item.pdf_url || "" })}>Edit</button>
+                        <button className="rounded-md bg-red-600 px-3 py-2 text-xs font-semibold text-white" onClick={() => deleteBlog(item.id)}>Delete</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!loading && section === "ads" && (
+            <div className="grid gap-4">
+              <div className="border border-slate-200 bg-white p-5">
+                <h2 className="text-xl font-semibold text-slate-900">{adForm.id ? "Edit Advertisement" : "Create Advertisement"}</h2>
+                <div className="mt-4 grid gap-3">
+                  <input className="input-surface" placeholder="Ad title" value={adForm.title} onChange={(e) => setAdForm((s) => ({ ...s, title: e.target.value }))} />
+                  <input className="input-surface" placeholder="Image URL" value={adForm.image_url} onChange={(e) => setAdForm((s) => ({ ...s, image_url: e.target.value }))} />
+                  <input className="input-surface" placeholder="Target URL" value={adForm.link_url} onChange={(e) => setAdForm((s) => ({ ...s, link_url: e.target.value }))} />
+                  <label className="inline-flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={adForm.is_active} onChange={(e) => setAdForm((s) => ({ ...s, is_active: e.target.checked }))} />Active</label>
+                </div>
+                <div className="mt-4 flex gap-2">
+                  <button className="gradient-button !px-4 !py-2" onClick={saveAd}>{adForm.id ? "Update Ad" : "Create Ad"}</button>
+                  {adForm.id && <button className="ghost-button !px-4 !py-2" onClick={() => setAdForm({ id: null, title: "", image_url: "", link_url: "", is_active: true })}>Cancel</button>}
+                </div>
+                {!adsTable && <p className="mt-3 text-xs text-red-600">Ads table not found. Create `advertisements`, `ads`, or `ad_banners`.</p>}
+              </div>
+              <div className="border border-slate-200 bg-white p-5">
+                <h3 className="text-lg font-semibold text-slate-900">All Advertisements</h3>
+                <div className="mt-3 grid gap-3">
+                  {ads.map((item) => (
+                    <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 border border-slate-100 bg-slate-50 p-3">
+                      <div>
+                        <p className="font-semibold text-slate-900">{item.title || item.name || "Untitled Ad"}</p>
+                        <p className="text-xs text-slate-500">{(item.is_active ?? item.active) ? "Active" : "Inactive"}</p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button className="ghost-button !px-3 !py-2 !text-xs" onClick={() => setAdForm({ id: item.id, title: item.title || item.name || "", image_url: item.image_url || item.image || "", link_url: item.link_url || item.url || "", is_active: typeof item.is_active === "boolean" ? item.is_active : item.active ?? true })}>Edit</button>
+                        <button className="rounded-md bg-red-600 px-3 py-2 text-xs font-semibold text-white" onClick={() => deleteAd(item.id)}>Delete</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!loading && section === "messages" && (
+            <div className="border border-slate-200 bg-white p-5">
+              <h2 className="text-xl font-semibold text-slate-900">Contact Messages</h2>
+              <div className="mt-3 grid gap-3">
+                {messages.map((msg) => (
+                  <div key={msg.id} className="border border-slate-100 bg-slate-50 p-3">
+                    <p className="font-semibold text-slate-900">{msg.name} <span className="font-normal text-brand-600">({msg.email})</span></p>
+                    <p className="mt-2 text-sm leading-7 text-slate-700">{msg.message}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {!loading && section === "analytics" && (
+            <div className="border border-slate-200 bg-white p-5">
+              <h2 className="text-xl font-semibold text-slate-900">Blog Download Analytics</h2>
+              <div className="mt-3 overflow-x-auto">
+                <table className="min-w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-600">
+                      <th className="px-2 py-2">Blog</th>
+                      <th className="px-2 py-2">Total Downloads</th>
+                      <th className="px-2 py-2">Unique Users</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {analytics.map((row) => (
+                      <tr key={row.blog} className="border-b border-slate-100">
+                        <td className="px-2 py-2">{row.blog}</td>
+                        <td className="px-2 py-2">{row.total}</td>
+                        <td className="px-2 py-2">{row.users}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }
-
-const styles = {
-  shell: {
-    minHeight: "100vh",
-    display: "flex",
-    background: "#f4f6f9",
-  },
-  sidebar: {
-    width: "230px",
-    background: "#ffffff",
-    borderRight: "1px solid #e5e7eb",
-    padding: "24px 16px",
-    display: "flex",
-    flexDirection: "column",
-    justifyContent: "space-between",
-  },
-  sidebarHeader: {
-    marginBottom: "20px",
-  },
-  sidebarTitle: {
-    fontWeight: "600",
-    fontSize: "16px",
-  },
-  sidebarItem: {
-    width: "100%",
-    textAlign: "left",
-    padding: "8px 10px",
-    borderRadius: "6px",
-    border: "none",
-    background: "transparent",
-    cursor: "pointer",
-    marginBottom: "4px",
-  },
-  sidebarItemActive: {
-    width: "100%",
-    textAlign: "left",
-    padding: "8px 10px",
-    borderRadius: "6px",
-    border: "none",
-    background: "rgba(52,152,219,0.12)",
-    color: "#3498db",
-    cursor: "pointer",
-    marginBottom: "4px",
-  },
-  sidebarFooter: {
-    marginTop: "24px",
-    display: "flex",
-    flexDirection: "column",
-    gap: "8px",
-  },
-  sidebarLogout: {
-    padding: "8px 12px",
-    borderRadius: "6px",
-    border: "none",
-    background: "#e74c3c",
-    color: "#fff",
-    cursor: "pointer",
-  },
-  backHome: {
-    padding: "6px 12px",
-    borderRadius: "6px",
-    border: "1px solid #3498db",
-    background: "#ffffff",
-    color: "#3498db",
-    cursor: "pointer",
-  },
-  main: {
-    flex: 1,
-    padding: "32px 40px",
-  },
-  sectionTitle: {
-    margin: 0,
-    marginBottom: "16px",
-    fontSize: "22px",
-  },
-  card: {
-    background: "#ffffff",
-    padding: "16px 18px",
-    borderRadius: "10px",
-    boxShadow: "0 4px 15px rgba(0,0,0,0.08)",
-    marginBottom: "18px",
-  },
-  muted: {
-    fontSize: "13px",
-    color: "#7f8c8d",
-  },
-  input: {
-    width: "100%",
-    padding: "8px 10px",
-    marginBottom: "10px",
-    borderRadius: "6px",
-    border: "1px solid #dfe6e9",
-  },
-  textarea: {
-    width: "100%",
-    minHeight: "90px",
-    padding: "8px 10px",
-    marginBottom: "10px",
-    borderRadius: "6px",
-    border: "1px solid #dfe6e9",
-    resize: "vertical",
-  },
-  primaryButton: {
-    padding: "8px 16px",
-    borderRadius: "6px",
-    border: "none",
-    background: "linear-gradient(90deg, #2ecc71, #3498db)",
-    color: "#fff",
-    cursor: "pointer",
-  },
-  secondaryButton: {
-    padding: "8px 16px",
-    borderRadius: "6px",
-    border: "none",
-    background: "#bdc3c7",
-    color: "#2c3e50",
-    cursor: "pointer",
-  },
-  overviewGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-    gap: "14px",
-    marginBottom: "20px",
-  },
-  overviewCard: {
-    background: "#ffffff",
-    padding: "12px 14px",
-    borderRadius: "10px",
-    boxShadow: "0 3px 12px rgba(0,0,0,0.05)",
-  },
-  overviewLabel: {
-    fontSize: "13px",
-    color: "#7f8c8d",
-    marginBottom: "4px",
-  },
-  overviewValue: {
-    fontSize: "22px",
-    fontWeight: "600",
-  },
-  listRow: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: "8px 0",
-    borderBottom: "1px solid #ecf0f1",
-  },
-  smallButtonSecondary: {
-    padding: "6px 10px",
-    borderRadius: "6px",
-    border: "none",
-    background: "#ecf0f1",
-    color: "#2c3e50",
-    cursor: "pointer",
-    fontSize: "12px",
-  },
-  smallButtonDanger: {
-    padding: "6px 10px",
-    borderRadius: "6px",
-    border: "none",
-    background: "#e74c3c",
-    color: "#fff",
-    cursor: "pointer",
-    fontSize: "12px",
-  },
-  typeBadgeText: {
-    padding: "2px 6px",
-    borderRadius: "4px",
-    background: "rgba(46,204,113,0.15)",
-    color: "#27ae60",
-    fontSize: "10px",
-    fontWeight: "600",
-  },
-  typeBadgePdf: {
-    padding: "2px 6px",
-    borderRadius: "4px",
-    background: "rgba(231,76,60,0.15)",
-    color: "#e74c3c",
-    fontSize: "10px",
-    fontWeight: "600",
-  },
-  table: {
-    width: "100%",
-    fontSize: "13px",
-  },
-  tableHeader: {
-    display: "flex",
-    padding: "6px 0",
-    borderBottom: "1px solid #dfe6e9",
-    fontWeight: "600",
-  },
-  tableRow: {
-    display: "flex",
-    padding: "8px 0",
-    borderBottom: "1px solid #ecf0f1",
-  },
-};
 
 export default AdminDashboard;

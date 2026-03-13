@@ -1,19 +1,16 @@
-import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AuthModal from "../components/AuthModal";
 
 function Signup() {
-  const [open, setOpen] = useState(true);
   const navigate = useNavigate();
 
   const handleClose = () => {
-    setOpen(false);
-    navigate("/");
+    navigate("/", { replace: true });
   };
 
   return (
     <AuthModal
-      isOpen={open}
+      isOpen
       onClose={handleClose}
       defaultMode="signup"
     />

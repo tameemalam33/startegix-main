@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { AuthContext } from "../context/AuthContext";
+import { AuthContext } from "../context/authContextInstance";
 import { supabase } from "../lib/supabase";
 import { useNavigate } from "react-router-dom";
 
@@ -44,7 +44,7 @@ function UserDashboard() {
         }
 
         setProfile(data);
-      } catch (err) {
+      } catch {
         setProfileError("Failed to load profile.");
         setProfile(null);
       } finally {
@@ -70,7 +70,7 @@ function UserDashboard() {
         }
 
         setDownloads(data || []);
-      } catch (err) {
+      } catch {
         setDownloadsError("Failed to load downloads.");
         setDownloads([]);
       } finally {
@@ -115,7 +115,7 @@ function UserDashboard() {
       setSecurityMessage("Password updated successfully.");
       setNewPassword("");
       setConfirmPassword("");
-    } catch (err) {
+    } catch {
       setSecurityError("Failed to update password.");
     } finally {
       setSecuritySaving(false);

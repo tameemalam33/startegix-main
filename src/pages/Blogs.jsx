@@ -1,8 +1,14 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import BlogCard from "../components/BlogCard";
+import AdBanner from "../components/AdBanner";
+import { AuthContext } from "../context/authContextInstance";
+import { blogFallbacks } from "../data/marketingContent";
 import { supabase } from "../lib/supabase";
-import GatedSection from "../components/GatedSection";
 
 function Blogs() {
+  const navigate = useNavigate();
+  const { user } = useContext(AuthContext);
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -18,7 +24,7 @@ function Blogs() {
 
       const { data, error: fetchError } = await supabase
         .from("posts")
-        .select("id, title, content, created_at")
+        .select("id, title, content, blog_type, pdf_url, created_at")
         .order("created_at", { ascending: false });
 
       if (fetchError) {
@@ -28,7 +34,7 @@ function Blogs() {
       }
 
       setPosts(data || []);
-    } catch (err) {
+    } catch {
       setError("Failed to load posts.");
       setPosts([]);
     } finally {
@@ -36,135 +42,124 @@ function Blogs() {
     }
   };
 
-  const getPreviewText = (content) => {
-    if (!content) return "";
-    if (content.length <= 160) return content;
-    return content.slice(0, 160) + "...";
-  };
+  const recentPosts = useMemo(() => posts.slice(0, 5), [posts]);
 
-  const getFullText = (content) => {
-    if (!content) return "";
-    if (content.length <= 160) return null;
-    return content.slice(160);
+  const handlePdfDownload = async (post) => {
+    if (!user) {
+      navigate("/login");
+      return;
+    }
+
+    try {
+      await supabase.from("downloads").insert([
+        {
+          user_id: user.id,
+          resource_id: post.id,
+          resource_title: post.title,
+          resource_url: post.pdf_url,
+        },
+      ]);
+    } catch {
+      // Best-effort analytics logging.
+    }
+
+    if (post.pdf_url) {
+      window.open(post.pdf_url, "_blank", "noopener,noreferrer");
+    }
   };
 
   return (
-    <div style={styles.container}>
-      <div style={styles.header}>
-        <h1 style={styles.title}>Insights & Updates</h1>
-        <p style={styles.subtitle}>
-          Explore the latest thoughts, articles, and updates from Startegix.
-        </p>
-      </div>
-
-      {loading && (
-        <div style={styles.stateText}>Loading posts...</div>
-      )}
-
-      {error && !loading && (
-        <div style={styles.errorBox}>
-          <p>{error}</p>
-          <button style={styles.retryButton} onClick={fetchPosts}>
-            Retry
-          </button>
+    <div className="bg-[#f2f3f5] pb-16">
+      <section
+        className="relative overflow-hidden py-20 text-white"
+        style={{
+          backgroundImage:
+            "url('https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1800&q=80')",
+          backgroundPosition: "center",
+          backgroundSize: "cover",
+        }}
+      >
+        <div className="absolute inset-0 bg-black/65" />
+        <div className="site-container relative text-center">
+          <h1 className="text-6xl font-semibold">Blog</h1>
+          <p className="mt-3 text-base text-white/85">Home &nbsp; &gt; &nbsp; Blog</p>
         </div>
-      )}
+      </section>
 
-      {!loading && !error && posts.length === 0 && (
-        <div style={styles.stateText}>No posts published yet.</div>
-      )}
+      <section className="site-container section-wrap">
+        {loading && <p className="text-base text-slate-500">Loading posts...</p>}
+        {error && !loading && (
+          <div className="mb-8 flex items-center gap-4 border border-red-200 bg-red-50 px-4 py-3 text-red-700">
+            <p>{error}</p>
+            <button
+              className="rounded-md bg-brand-500 px-4 py-2 text-sm font-semibold text-white"
+              onClick={fetchPosts}
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
-      <div style={styles.grid}>
-        {posts.map((post) => {
-          const preview = getPreviewText(post.content);
-          const fullRemainder = getFullText(post.content);
-
-          return (
-            <article key={post.id} style={styles.card}>
-              <h3 style={styles.postTitle}>{post.title}</h3>
-              <p style={styles.postPreview}>{preview}</p>
-
-              {fullRemainder && (
-                <GatedSection>
-                  <div style={styles.fullContentWrapper}>
-                    <p style={styles.postContent}>{fullRemainder}</p>
-                  </div>
-                </GatedSection>
+        {!loading && !error && (
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,2fr)_330px]">
+            <div className="grid gap-8">
+              {posts.map((post, index) => (
+                <BlogCard
+                  key={post.id}
+                  post={post}
+                  index={index}
+                  isAuthenticated={Boolean(user)}
+                  variant="list"
+                  onDownload={handlePdfDownload}
+                />
+              ))}
+              {posts.length === 0 && (
+                <div className="border border-slate-200 bg-white p-6">
+                  <p className="text-base text-slate-500">No posts published yet.</p>
+                </div>
               )}
-            </article>
-          );
-        })}
-      </div>
+            </div>
+
+            <aside className="grid h-fit gap-6">
+              <div className="border border-slate-200 bg-white p-5">
+                <h3 className="text-2xl font-semibold text-brand-500">Recent Posts</h3>
+                <div className="mt-5 grid gap-4">
+                  {recentPosts.map((post, index) => (
+                    <Link
+                      to={`/blogs/${post.id}`}
+                      key={post.id}
+                      className="flex gap-3 border-b border-slate-100 pb-3 last:border-b-0"
+                    >
+                      <img
+                        src={blogFallbacks[index % blogFallbacks.length].image}
+                        alt={post.title}
+                        className="h-16 w-20 shrink-0 object-cover"
+                      />
+                      <div>
+                        <p className="text-xs text-slate-500">
+                          {post.created_at
+                            ? new Date(post.created_at).toLocaleDateString()
+                            : "26 Jul 2024"}
+                        </p>
+                        <p className="text-sm font-medium leading-6 text-brand-500">
+                          {post.title}
+                        </p>
+                      </div>
+                    </Link>
+                  ))}
+                  {recentPosts.length === 0 && (
+                    <p className="text-sm text-slate-500">No posts published yet.</p>
+                  )}
+                </div>
+              </div>
+
+              <AdBanner compact />
+            </aside>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
-
-const styles = {
-  container: {
-    padding: "60px 80px",
-    background: "#f8f9fb",
-    minHeight: "80vh",
-  },
-  header: {
-    marginBottom: "40px",
-  },
-  title: {
-    fontSize: "32px",
-    marginBottom: "10px",
-  },
-  subtitle: {
-    color: "#6c757d",
-    maxWidth: "600px",
-  },
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-    gap: "24px",
-  },
-  card: {
-    background: "#ffffff",
-    padding: "20px",
-    borderRadius: "10px",
-    boxShadow: "0 6px 20px rgba(0,0,0,0.06)",
-    border: "1px solid rgba(0,0,0,0.03)",
-  },
-  postTitle: {
-    marginBottom: "8px",
-  },
-  postPreview: {
-    color: "#555",
-    lineHeight: "1.5",
-  },
-  fullContentWrapper: {
-    marginTop: "10px",
-  },
-  postContent: {
-    color: "#444",
-    lineHeight: "1.6",
-    fontSize: "14px",
-  },
-  stateText: {
-    marginBottom: "20px",
-    color: "#6c757d",
-  },
-  errorBox: {
-    marginBottom: "20px",
-    padding: "12px 16px",
-    borderRadius: "8px",
-    background: "#fdecea",
-    color: "#a94442",
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "12px",
-  },
-  retryButton: {
-    padding: "6px 12px",
-    borderRadius: "6px",
-    border: "none",
-    background: "linear-gradient(90deg, #2ecc71, #3498db)",
-    color: "#fff",
-    cursor: "pointer",
-  },
-};
 
 export default Blogs;

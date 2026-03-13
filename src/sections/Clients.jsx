@@ -1,36 +1,32 @@
+import SectionReveal from "../components/SectionReveal";
+import { clientLogos } from "../data/marketingContent";
+
 function Clients() {
   return (
-    <section style={styles.wrapper}>
-      <h2>Trusted By Leading Businesses</h2>
-      <div style={styles.container}>
-        <div style={styles.logo}>Client</div>
-        <div style={styles.logo}>Client</div>
-        <div style={styles.logo}>Client</div>
-        <div style={styles.logo}>Client</div>
+    <section className="section-wrap bg-white">
+      <div className="site-container">
+        <SectionReveal>
+          <p className="section-chip">OUR PROJECTS</p>
+          <h2 className="mt-2 text-4xl font-semibold leading-tight text-slate-900 md:text-5xl">
+            Delivering Excellence Through Proven Success
+          </h2>
+        </SectionReveal>
+
+        <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {clientLogos.map((client) => (
+            <SectionReveal
+              key={client}
+              className="flex min-h-[150px] items-center justify-center border border-slate-200 bg-white px-6"
+            >
+              <p className="text-center text-3xl font-semibold tracking-tight text-slate-700 md:text-4xl">
+                {client}
+              </p>
+            </SectionReveal>
+          ))}
+        </div>
       </div>
     </section>
   );
 }
-
-const styles = {
-  wrapper: {
-    padding: "80px 60px",
-    textAlign: "center",
-  },
-  container: {
-    display: "flex",
-    justifyContent: "center",
-    gap: "30px",
-    marginTop: "30px",
-  },
-  logo: {
-    width: "150px",
-    height: "80px",
-    backgroundColor: "#f1f1f1",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-};
 
 export default Clients;

@@ -1,6 +1,7 @@
 import { useContext } from "react";
 import { Navigate } from "react-router-dom";
-import { AuthContext } from "../context/AuthContext";
+import { AuthContext } from "../context/authContextInstance";
+import { getDashboardPathForRole } from "../lib/authProfile";
 
 function ProtectedRoute({ children, role }) {
   const { user, loading } = useContext(AuthContext);
@@ -26,7 +27,7 @@ function ProtectedRoute({ children, role }) {
   }
 
   if (role && user.role !== role) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={getDashboardPathForRole(user.role)} replace />;
   }
 
   return children;

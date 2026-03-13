@@ -1,14 +1,19 @@
 import { useContext } from "react";
-import { AuthContext } from "../context/AuthContext";
+import { AuthContext } from "../context/authContextInstance";
 import { useNavigate } from "react-router-dom";
 
-function GatedSection({ children }) {
+function GatedSection({
+  children,
+  lockedPreview,
+  message = "Sign up or login to continue reading this content.",
+  actionLabel = "Signup Now",
+}) {
   const { user, loading } = useContext(AuthContext);
   const navigate = useNavigate();
 
   if (loading) {
     return (
-      <div style={styles.loadingWrapper}>
+      <div className="flex min-h-40 items-center justify-center text-sm text-slate-500">
         <p>Loading content...</p>
       </div>
     );
@@ -16,13 +21,30 @@ function GatedSection({ children }) {
 
   if (!user) {
     return (
-      <div style={styles.wrapper}>
-        <div style={styles.blur}>{children}</div>
-        <div style={styles.overlay}>
-          <p>Please login to read full article.</p>
-          <button onClick={() => navigate("/login")} style={styles.button}>
-            Login Now
-          </button>
+      <div className="relative">
+        <div className="max-h-[360px] overflow-hidden">
+          {lockedPreview ? (
+            <div>{lockedPreview}</div>
+          ) : (
+            <div className="blur-[5px]">{children}</div>
+          )}
+        </div>
+        <div className="absolute inset-x-5 bottom-5 flex flex-col items-center gap-3 rounded-2xl border border-slate-200 bg-white/85 p-5 text-center shadow-soft backdrop-blur">
+          <p>{message}</p>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => navigate("/signup")}
+              className="rounded-md bg-brand-500 px-4 py-2 text-sm font-semibold text-white"
+            >
+              {actionLabel}
+            </button>
+            <button
+              onClick={() => navigate("/login")}
+              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700"
+            >
+              Login
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -30,40 +52,5 @@ function GatedSection({ children }) {
 
   return children;
 }
-
-const styles = {
-  wrapper: {
-    position: "relative",
-  },
-  blur: {
-    filter: "blur(5px)",
-  },
-  overlay: {
-    position: "absolute",
-    top: "40%",
-    left: "50%",
-    transform: "translate(-50%, -50%)",
-    textAlign: "center",
-    background: "white",
-    padding: "20px",
-    borderRadius: "10px",
-    boxShadow: "0 4px 20px rgba(0,0,0,0.2)",
-  },
-  button: {
-    marginTop: "10px",
-    padding: "8px 16px",
-    background: "#3498db",
-    color: "white",
-    border: "none",
-    borderRadius: "6px",
-    cursor: "pointer",
-  },
-  loadingWrapper: {
-    minHeight: "40vh",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-};
 
 export default GatedSection;

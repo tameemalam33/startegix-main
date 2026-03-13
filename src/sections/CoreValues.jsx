@@ -1,45 +1,26 @@
+import ServiceCard from "../components/ServiceCard";
+import SectionReveal from "../components/SectionReveal";
+import { services } from "../data/marketingContent";
+
 function CoreValues() {
   return (
-    <section style={styles.wrapper}>
-      <div style={styles.container}>
-        <div style={styles.card}>
-          <h3>Our Mission</h3>
-          <p>Deliver strategic solutions for operational excellence.</p>
-        </div>
+    <section id="services" className="section-wrap bg-[#f2f3f5]">
+      <div className="site-container">
+        <SectionReveal>
+          <p className="section-chip">WHAT WE&apos;RE OFFERING!</p>
+          <h2 className="mt-2 max-w-5xl text-4xl font-semibold leading-tight text-slate-900 md:text-5xl">
+            Comprehensive Solutions to Drive Your Business Forward
+          </h2>
+        </SectionReveal>
 
-        <div style={styles.card}>
-          <h3>Our Vision</h3>
-          <p>Become a trusted global consulting partner.</p>
-        </div>
-
-        <div style={styles.card}>
-          <h3>Core Values</h3>
-          <p>Integrity, Innovation, Commitment, Growth.</p>
+        <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {services.map((service, index) => (
+            <ServiceCard key={service.title} service={service} index={index} />
+          ))}
         </div>
       </div>
     </section>
   );
 }
-
-const styles = {
-  wrapper: {
-    padding: "80px 60px",
-    backgroundColor: "#f8f9fa",
-  },
-  container: {
-    display: "flex",
-    justifyContent: "center",
-    gap: "40px",
-  },
-  card: {
-    width: "300px",
-    padding: "30px",
-    backgroundColor: "#fff",
-    borderRadius: "10px",
-    boxShadow: "0 5px 20px rgba(0,0,0,0.05)",
-    border: "1px solid rgba(52,152,219,0.15)",
-    textAlign: "center",
-  },
-};
 
 export default CoreValues;
